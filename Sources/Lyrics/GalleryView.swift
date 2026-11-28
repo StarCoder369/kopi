@@ -208,11 +208,6 @@ struct GalleryView: View {
                     .shadow(color: .black.opacity(0.5), radius: 10, y: 4)
                 Text(info.blurb).font(.system(size: 14)).foregroundStyle(.white.opacity(0.72))
                 HStack(spacing: 10) {
-                    Button(selected == info.id ? "Selected" : "Select") {
-                        selected = info.id
-                        model.chooseTheme()
-                    }
-                    .buttonStyle(PillStyle(done: selected == info.id))
                     if info.theme != nil {
                         Button { togglePin(info.id) } label: {
                             Image(systemName: isPinned(info.id) ? "pin.fill" : "pin")
@@ -253,6 +248,9 @@ struct GalleryView: View {
     private func show(_ i: Int) {
         withAnimation(.easeInOut(duration: 0.45)) { index = i }
         opened = Date()
+        // Looking at a style chooses it.
+        selected = StyleInfo.all[i].id
+        model.chooseTheme()
     }
 
     // MARK: - All styles
@@ -303,21 +301,5 @@ struct GalleryView: View {
         var list = pinned.split(separator: "|").map(String.init)
         if let i = list.firstIndex(of: id) { list.remove(at: i) } else { list.append(id) }
         pinned = list.joined(separator: "|")
-    }
-}
-
-/// The main button: a solid white pill.
-struct PillStyle: ButtonStyle {
-    var done: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.black)
-            .padding(.horizontal, 26).padding(.vertical, 10)
-            .background(Capsule().fill(Color.white.opacity(done ? 0.72 : 1)))
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }
