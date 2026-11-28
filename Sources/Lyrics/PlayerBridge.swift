@@ -1,0 +1,162 @@
+import AppKit
+import LyricsCore
+
+enum Player: String, CaseIterable, Sendable {
+    case spotify = "Spotify"
+    case music = "Music"
+
+    var bundleID: String {
+        self == .spotify ? "com.spotify.client" : "com.apple.Music"
+    }
+}
+
+struct Playback: Sendable {
+    var track: Track
+    var position: Double
+    /// The moment `position` was true.
+    var measuredAt: Date
+    var roundTrip: Double
+    var isPlaying: Bool
+}
+
+enum PlayerState: Sendable {
+    case playing(Playback)
+    case idle
+    case denied(Player)
+}
+
+enum PlayerCommand: String, Sendable {
+    case playPause = "PlPs", next = "Next", previous = "Prev"
+}
+
+private struct EventError: Error { var code: Int }
+
+/// Asks Spotify and Music what they are playing, using Apple events.
+/// An actor, so the waiting happens off the main thread and animation never stalls.
+actor PlayerBridge {
+    private var cache: [Player: Track] = [:]
+
+    /// Prefers whichever player is playing, and Spotify if both are.
+    func read() -> PlayerState {
+        var paused: Playback?
+        var denied: Player?
+        for player in Player.allCases {
+            // Sending an event to a closed app could launch it.
+            guard !NSRunningApplication.runningApplications(withBundleIdentifier: player.bundleID).isEmpty
+            else { continue }
+            do {
+                let playback = try playback(of: player)
+                if playback.isPlaying { return .playing(playback) }
+                paused = paused ?? playback
+            } catch let error as EventError where error.code == -1743 {
+                // Automation access has not been allowed.
+                denied = player
+            } catch {
+                continue
+            }
+        }
+        if let paused { return .playing(paused) }
+        if let denied { return .denied(denied) }
+        return .idle
+    }
+
+    /// Play, pause or skip. Only ever called from a button press.
+    func send(_ command: PlayerCommand, to player: Player) {
+        let suite = player == .spotify ? "spfy" : "hook"
+        let event = NSAppleEventDescriptor(
+            eventClass: code(suite), eventID: code(command.rawValue),
+            targetDescriptor: NSAppleEventDescriptor(bundleIdentifier: player.bundleID),
+            returnID: -1, transactionID: 0)
+        _ = try? event.sendEvent(options: [.waitForReply], timeout: 2)
+    }
+
+    /// Moves the player back to the start of its song. Only ever called from a button press.
+    func rewind(_ player: Player) {
+        let event = NSAppleEventDescriptor(
+            eventClass: code("core"), eventID: code("setd"),
+            targetDescriptor: NSAppleEventDescriptor(bundleIdentifier: player.bundleID),
+            returnID: -1, transactionID: 0)
+        event.setParam(specifier("pPos"), forKeyword: code("----"))
+        event.setParam(NSAppleEventDescriptor(double: 0), forKeyword: code("data"))
+        _ = try? event.sendEvent(options: [.waitForReply], timeout: 2)
+    }
+
+    private func playback(of player: Player) throws -> Playback {
+        let state = try get("pPlS", from: player).enumCodeValue
+        // 'kPSS' is stopped.
+        guard state != code("kPSS") else { throw EventError(code: 0) }
+
+        // Time the position request alone: the value was true about halfway through it.
+        let before = Date()
+        let position = try get("pPos", from: player)
+        let roundTrip = Date().timeIntervalSince(before)
+        guard position.descriptorType != code("type") else { throw EventError(code: 0) } // missing value
+
+        let current = specifier("pTrk")
+        let idCode = player == .spotify ? "ID  " : "pDID"
+        guard let id = try get(idCode, of: current, from: player).stringValue else { throw EventError(code: 0) }
+        let trackID = "\(player.rawValue):\(id)"
+
+        // Names and length are only asked for when the track changes.
+        let track: Track
+        if let cached = cache[player], cached.id == trackID {
+            track = cached
+        } else {
+            func text(_ property: String) throws -> String {
+                try get(property, of: current, from: player).stringValue ?? ""
+            }
+            let duration = try get("pDur", of: current, from: player).doubleValue
+            let title = try text("pnam")
+            guard !title.isEmpty, duration > 0 else { throw EventError(code: 0) }
+            let bpm = player == .music ? (try? get("pBPM", of: current, from: player).doubleValue) ?? 0 : 0
+            var found = Track(
+                id: trackID, title: title, artist: try text("pArt"), album: try text("pAlb"),
+                // Spotify reports milliseconds, Music reports seconds.
+                duration: player == .spotify ? duration / 1000 : duration,
+                spotifyID: player == .spotify && id.hasPrefix("spotify:track:")
+                    ? String(id.dropFirst("spotify:track:".count)) : nil,
+                bpmTag: bpm > 0 ? bpm : nil)
+            // Only Spotify offers a cover address; Music covers are not read yet.
+            if player == .spotify { found.artworkURL = try? get("aUrl", of: current, from: player).stringValue }
+            track = found
+            cache[player] = track
+        }
+        return Playback(track: track, position: position.doubleValue,
+                        measuredAt: before.addingTimeInterval(roundTrip / 2),
+                        roundTrip: roundTrip, isPlaying: state == code("kPSP"))
+    }
+
+    private func code(_ text: String) -> FourCharCode {
+        text.utf8.reduce(0) { ($0 << 8) | FourCharCode($1) }
+    }
+
+    /// "property <name> of <container>", where no container means the application.
+    private func specifier(_ property: String,
+                           of container: NSAppleEventDescriptor = .null()) -> NSAppleEventDescriptor {
+        let record = NSAppleEventDescriptor.record()
+        record.setDescriptor(NSAppleEventDescriptor(typeCode: code("prop")), forKeyword: code("want"))
+        record.setDescriptor(NSAppleEventDescriptor(enumCode: code("prop")), forKeyword: code("form"))
+        record.setDescriptor(NSAppleEventDescriptor(typeCode: code(property)), forKeyword: code("seld"))
+        record.setDescriptor(container, forKeyword: code("from"))
+        return record.coerce(toDescriptorType: code("obj "))!
+    }
+
+    private func get(_ property: String, of container: NSAppleEventDescriptor = .null(),
+                     from player: Player) throws -> NSAppleEventDescriptor {
+        let event = NSAppleEventDescriptor(
+            eventClass: code("core"), eventID: code("getd"),
+            targetDescriptor: NSAppleEventDescriptor(bundleIdentifier: player.bundleID),
+            returnID: -1, transactionID: 0)
+        event.setParam(specifier(property, of: container), forKeyword: code("----"))
+        do {
+            let reply = try event.sendEvent(options: [.waitForReply], timeout: 2)
+            if let error = reply.paramDescriptor(forKeyword: code("errn"))?.int32Value, error != 0 {
+                throw EventError(code: Int(error))
+            }
+            guard let value = reply.paramDescriptor(forKeyword: code("----")) else { throw EventError(code: 0) }
+            return value
+        } catch let error as NSError {
+            throw EventError(code: error.code)
+        }
+    }
+}

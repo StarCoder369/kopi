@@ -1,0 +1,6 @@
+build/
+.DS_Store
+design/kopi-icons.html
+dist/
+# Working notes stay on this Mac.
+*.md
