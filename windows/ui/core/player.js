@@ -12,6 +12,8 @@ const seconds = () => performance.now() / 1000;
 const RETRY = 10;
 /** Lengths further apart than this, in seconds, are different recordings (as in lyrics.js). */
 const SAME_LENGTH = 3;
+/** Songs whose lyrics are remembered. */
+const KEPT = 100;
 
 export function player(invoke, changed = () => {}, { lookUp = lyricsFor, now = seconds } = {}) {
   const clock = playbackClock();
@@ -47,6 +49,8 @@ export function player(invoke, changed = () => {}, { lookUp = lyricsFor, now = s
       const answer = known && Math.abs(known.duration - track.duration) <= SAME_LENGTH
         ? known.answer : await lookUp(track);
       answers.set(key, { duration: track.duration, answer });
+      // The oldest goes, so a program left running for days does not keep every song.
+      if (answers.size > KEPT) answers.delete(answers.keys().next().value);
       // The song, or its reported length, may have changed while waiting.
       if (mine !== ticket) return;
       if (answer.lines) { state.lyrics = song(answer.lines); say(''); } else say(answer.message);

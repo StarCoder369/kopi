@@ -1,7 +1,7 @@
 // Ring around: flat rings of lettering around the sung word. The inner ring turns to bring each word
 // to the top, and with every phrase the rings step outward. Translated from RingAround.swift.
 import { LEAD, lastStarted } from '../core/timeline.js';
-import { FONT, clamp, expo, quart, hsl } from './common.js';
+import { FONT, clamp, quart, hsl } from './common.js';
 
 const GAP = '  •  ';
 

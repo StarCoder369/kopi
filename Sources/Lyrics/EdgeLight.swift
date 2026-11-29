@@ -20,7 +20,8 @@ struct EdgeLight: View {
         // The gradients never change; only their overall strength does, which is cheap to redraw.
         EdgeGlow(accent: accent)
             .equatable()
-            .opacity(strength)
+            // In steps, so a change too small to see does not redraw the screen.
+            .opacity((strength * 50).rounded() / 50)
             .allowsHitTesting(false)
     }
 }

@@ -20,6 +20,22 @@ enum BubbleSize: Double, CaseIterable {
     var name: String { self == .small ? "Small" : self == .medium ? "Medium" : "Large" }
 }
 
+extension NSPanel {
+    /// A borderless, see-through panel that never takes over from the app in use.
+    static func seeThrough(_ content: NSHostingView<some View>) -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        // The content must follow the panel's size, never set it.
+        content.sizingOptions = []
+        panel.contentView = content
+        return panel
+    }
+}
+
 /// Owns whichever surface is showing the lyrics.
 @MainActor
 final class Surfaces {
@@ -72,12 +88,7 @@ final class Surfaces {
 
     /// A see-through, click-through panel floating above other windows.
     private func floatingPanel(_ content: some View) -> NSPanel {
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
-                            backing: .buffered, defer: false)
-        panel.isReleasedWhenClosed = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
+        let panel = NSPanel.seeThrough(NSHostingView(rootView: content))
         // Above ordinary windows but below the menu bar and its menus.
         panel.level = .floating
         panel.hidesOnDeactivate = false
@@ -86,10 +97,6 @@ final class Surfaces {
         // Transient: Mission Control hides it. A stationary panel would stay full size on top of
         // the shrunken windows.
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        let host = NSHostingView(rootView: content)
-        // The content must follow the panel's size, never set it.
-        host.sizingOptions = []
-        panel.contentView = host
         return panel
     }
 
@@ -126,7 +133,8 @@ final class Surfaces {
     /// Messages use a full-height column; other themes use the whole screen.
     private func placeOverlay() {
         let wanted = defaults.string(forKey: "screen") ?? ""
-        guard let screen = NSScreen.screens.first(where: { $0.localizedName == wanted }) ?? NSScreen.main
+        // "Main display" is the first screen. NSScreen.main follows the key window instead.
+        guard let screen = NSScreen.screens.first(where: { $0.localizedName == wanted }) ?? NSScreen.screens.first
         else { return }
         light?.setFrame(screen.frame, display: true)
         guard let overlay else { return }

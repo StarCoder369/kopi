@@ -5,10 +5,33 @@ import { effectFor, intensity, noise } from './effects.js';
 /** Words appear this long before they are sung. */
 export const LEAD = 0.08;
 
-const SETTLE = 0.4, TAIL = 1.2, LINGERING = 5, LONG_GAP = 8, FADE_AFTER = 4, FADING = 0.8;
+const SETTLE = 0.4, TAIL = 1.2, LINGERING = 5, LONG_GAP = 8, FADE_AFTER = 4, FADING = 1.6, VANISHING = 1.4;
 const HOLD = 1.2, BREATH = 0.7, MOST = 4, LONGEST_RUN = 2;
 
 const clamp = value => Math.max(0, Math.min(1, value));
+/** Eases into and out of a fade, so nothing starts or stops abruptly. */
+const soft = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
+
+/** A bracketed note typed among the lyrics, such as a section name. Nobody sings it. */
+const NOTE = new RegExp('^[(\\[（【{]\\s*((instrumental|guitar|piano|sax(ophone)?|drum|synth)\\s+)?'
+  + '(transition|intro|outro|verse|chorus|pre[- ]?chorus|post[- ]?chorus|bridge|hook|refrain|interlude|instrumental|solo)'
+  + '(\\s+(break|solo))?(\\s+to\\s[^()\\[\\]]*|\\s*([0-9]+|[ivx]+))?(\\s*[:：x×-][^()\\[\\]]*)?\\s*[)\\]）】}]$', 'i');
+export const isNote = text => NOTE.test(text.trim());
+
+/** Movements given in turn to lines with no effect word of their own. */
+const FILLERS = ['glow', 'grow', 'rise', 'shake'];
+
+/** Makes sure something happens on every line: its longest word gets an effect. */
+function liven(bubbles) {
+  let given = 0;
+  for (const { words } of bubbles) {
+    if (words.some(word => word.effect)) continue;
+    let longest = words.at(-1);
+    for (const word of words) if (word.end - word.start > longest.end - longest.start) longest = word;
+    longest.effect = FILLERS[given % FILLERS.length];
+    given += 1;
+  }
+}
 
 /** Index of the last item whose start is at or before `time`, or -1. */
 export function lastStarted(items, time) {
@@ -22,7 +45,9 @@ export function lastStarted(items, time) {
 }
 
 /** Everything the styles need, made once per song. */
-export function song(lines) {
+export function song(source) {
+  // A note is treated as the break it marks.
+  const lines = source.map(line => (isNote(line.text) ? { start: line.start, text: '', words: [] } : line));
   const bubbles = [];
   let reply = false, broke = false, run = 0;
   for (const line of lines) {
@@ -35,6 +60,7 @@ export function song(lines) {
   }
   const words = bubbles.flatMap(bubble => bubble.words);
   for (const word of words) word.effect = effectFor(word.text);
+  liven(bubbles);
   return { bubbles, words, stops: stops(words.map(word => word.start)), sky: skies(lines), punch: intensity(lines) };
 }
 
@@ -72,7 +98,16 @@ export function presence(track, time) {
   if (!count) return arriving;
   const sung = end(track.bubbles[count - 1], LONGEST_HOLD);
   if (next - sung < LONG_GAP) return 1;
-  return Math.max(arriving, clamp(1 - (time - sung - FADE_AFTER) / FADING));
+  return Math.max(arriving, soft(1 - (time - sung - FADE_AFTER) / FADING));
+}
+
+/** How solid the messages are: they fade away before a long silence empties the screen. */
+export function clearing(track, time) {
+  const count = lastStarted(track.bubbles, time) + 1;
+  if (!count) return 1;
+  const sung = end(track.bubbles[count - 1], TAIL);
+  const next = track.bubbles[count]?.start ?? Infinity;
+  return next - sung >= LONG_GAP ? soft(1 - (time - sung - LINGERING) / VANISHING) : 1;
 }
 
 /** The newest messages already being sung, oldest first. */
@@ -81,7 +116,7 @@ export function visible(track, time, limit = 6) {
   if (!count) return [];
   const sung = end(track.bubbles[count - 1], TAIL);
   const next = track.bubbles[count]?.start ?? Infinity;
-  if (time - sung > LINGERING && next - sung >= LONG_GAP) return [];
+  if (time - sung > LINGERING + VANISHING && next - sung >= LONG_GAP) return [];
   let first = count - 1;
   while (first > 0 && count - first < limit
          && track.bubbles[first].start - end(track.bubbles[first - 1], TAIL) < LONG_GAP) first -= 1;

@@ -109,7 +109,7 @@ actor PlayerBridge {
             (try? get(property, of: next, from: player))?.stringValue
         }
         guard let id = text("pDID"), let title = text("pnam"), !title.isEmpty,
-              let duration = (try? get("pDur", of: next, from: player))?.doubleValue, duration > 0 else { return nil }
+              let duration = (try? get("pDur", of: next, from: player))?.doubleValue, duration > 0, duration.isFinite else { return nil }
         return Track(id: "\(player.rawValue):\(id)", title: title, artist: text("pArt") ?? "",
                      album: text("pAlb") ?? "", duration: duration, spotifyID: nil, bpmTag: nil)
     }
@@ -140,7 +140,7 @@ actor PlayerBridge {
             }
             let duration = try get("pDur", of: current, from: player).doubleValue
             let title = try text("pnam")
-            guard !title.isEmpty, duration > 0 else { throw EventError(code: 0) }
+            guard !title.isEmpty, duration > 0, duration.isFinite else { throw EventError(code: 0) }
             let bpm = player == .music ? (try? get("pBPM", of: current, from: player).doubleValue) ?? 0 : 0
             var found = Track(
                 id: trackID, title: title, artist: try text("pArt"), album: try text("pAlb"),
@@ -188,8 +188,11 @@ actor PlayerBridge {
             }
             guard let value = reply.paramDescriptor(forKeyword: code("----")) else { throw EventError(code: 0) }
             return value
-        } catch let error as NSError {
-            throw EventError(code: error.code)
+        } catch let error as EventError {
+            // Already carries the player's own error number.
+            throw error
+        } catch {
+            throw EventError(code: (error as NSError).code)
         }
     }
 }

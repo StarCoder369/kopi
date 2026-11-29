@@ -6,13 +6,11 @@ struct ThemeScene: View {
     var theme: Theme
     var words: WordTrack
     var timeline: ChatTimeline
-    var track: Track?
     var accent: Color
     var tempo: Double?
     var time: Double
     var heard: Double?
     var punch: Double
-    var maps: [String: MapScene]
     /// Darkens what is behind the type styles, so thin lines and small words read.
     var darken = false
     /// Draws the still version whatever the system setting, for checking it.
@@ -27,16 +25,22 @@ struct ThemeScene: View {
     }
 
     var body: some View {
+        let presence = timeline.presence(at: time + Pop.lead)
         ZStack {
-            if darken, theme.wantsDarkStage {
-                Color.black.opacity(0.84)
+            // Nothing is drawn while a style is gone. Map walk stays, so its map keeps loading.
+            if presence <= 0, theme != .walk {
+                Color.clear
+            } else {
+                if darken, theme.wantsDarkStage {
+                    Color.black.opacity(0.84)
+                }
+                // Drawn on the graphics chip, which handles big moving lettering far better than the processor.
+                if reduceMotion || forceStill { StillLyrics(input: input) }
+                else if theme.drawsOnGPU { scene.drawingGroup() } else { scene }
             }
-            // Drawn on the graphics chip, which handles big moving lettering far better than the processor.
-            if reduceMotion || forceStill { StillLyrics(input: input) }
-            else if theme.drawsOnGPU { scene.drawingGroup() } else { scene }
         }
         // Every style leaves the screen through a long blank pause.
-        .opacity(timeline.presence(at: time + Pop.lead))
+        .opacity(presence)
     }
 
     @ViewBuilder

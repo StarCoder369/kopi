@@ -62,11 +62,15 @@ struct CoverWallpaper: View {
 /// wallpaper again, which is never changed.
 struct LiveWallpaper: View {
     @ObservedObject var model: AppModel
+    var onLockScreen = false
+    var resting = false
     @Environment(\.accessibilityReduceMotion) private var still
+
+    private var unseen: Bool { model.isAsleep || (onLockScreen ? resting : model.isLocked) }
 
     var body: some View {
         let cover = model.artwork?.image
-        TimelineView(.animation(minimumInterval: 1 / 15, paused: !model.isPlaying || still)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 15, paused: !model.isPlaying || still || unseen)) { context in
             ZStack {
                 if let cover, model.isPlaying {
                     CoverWallpaper(cover: cover, time: still ? 0 : model.position(at: context.date),

@@ -33,6 +33,10 @@ final class AppModel: ObservableObject {
     @Published var isBrowsing = false
     /// True when the Kopi window cannot be seen, so its previews can rest.
     @Published var windowUnseen = false
+    /// True while the screen is locked: nothing on the desktop can be seen.
+    @Published var isLocked = false
+    /// True while the displays are asleep, when nothing at all can be seen.
+    @Published private(set) var isAsleep = false
     /// Map pictures by place name, filled in as they are drawn.
     @Published private(set) var maps: [String: MapScene] = [:]
 
@@ -50,12 +54,23 @@ final class AppModel: ObservableObject {
     private var timer: Timer?
     private var isPolling = false
     private var pollAgain = false
+    private var polled = Date.distantPast
+    private var logged = (key: "", at: Date.distantPast)
     private var lookups: [Task<Void, Never>] = []
 
     func start() {
         guard timer == nil else { return }
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.poll() }
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        // Lets macOS wake for this together with other work.
+        timer.tolerance = 0.1
+        let workspace = NSWorkspace.shared.notificationCenter
+        for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true),
+                               (NSWorkspace.screensDidWakeNotification, false)] {
+            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.isAsleep = asleep }
+            })
         }
         // Common mode keeps polling while the menu is open.
         RunLoop.main.add(timer, forMode: .common)
@@ -120,9 +135,11 @@ final class AppModel: ObservableObject {
         let chosen = Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "")
         let next = chosen ?? Theme.automatic(features: features, lines: lines)
         if theme != next { theme = next }
+        if case .ready(let timeline) = phase { draw(timeline) }
     }
 
-    private func show(_ newLines: [LyricLine]) {
+    private func show(_ found: [LyricLine]) {
+        let newLines = LineTidy.prepare(found)
         lines = newLines
         words = WordTrack(lines: newLines)
         chooseTheme()
@@ -131,17 +148,36 @@ final class AppModel: ObservableObject {
         draw(timeline)
     }
 
+    /// The map pictures being drawn, and their places.
+    private var drawing: Task<Void, Never>?
+    private var drawingNames: [String] = []
+
     /// Prepares map pictures ahead of the lines that need them.
     private func draw(_ timeline: ChatTimeline) {
+        // Only Messages shows these cards.
+        guard theme == .messages, UserDefaults.standard.object(forKey: "showMaps") as? Bool ?? true else { return }
         let places = timeline.bubbles.compactMap(\.place)
+        // Pictures from earlier songs are let go; each is a few megabytes.
+        let names = Set(places.map(\.name))
+        if maps.keys.contains(where: { !names.contains($0) }) { maps = maps.filter { names.contains($0.key) } }
         let wanted = places.filter { maps[$0.name] == nil }
-        guard !wanted.isEmpty else { return }
-        lookups.append(Task {
+        guard !wanted.isEmpty, wanted.map(\.name) != drawingNames else { return }
+        drawing?.cancel()
+        drawingNames = wanted.map(\.name)
+        drawing = Task {
             // In song order, so each is ready before its line arrives.
             for place in wanted where !Task.isCancelled && maps[place.name] == nil {
-                if let scene = await MapScene.make(for: place) { maps[place.name] = scene }
+                if let scene = await MapScene.make(for: place), !Task.isCancelled { maps[place.name] = scene }
             }
-        })
+            // A picture that failed may be asked for again.
+            if !Task.isCancelled { drawingNames = [] }
+        }
+    }
+
+    /// Every half second while music plays; every two seconds otherwise, since both players
+    /// announce play and track changes themselves.
+    private func tick() {
+        if isPlaying || Date().timeIntervalSince(polled) >= 1.9 { poll() }
     }
 
     private func poll() {
@@ -149,6 +185,7 @@ final class AppModel: ObservableObject {
         // One question at a time; remember that another was wanted.
         guard !isPolling else { pollAgain = true; return }
         isPolling = true
+        polled = Date()
         Task {
             let state = await bridge.read()
             isPolling = false
@@ -171,9 +208,14 @@ final class AppModel: ObservableObject {
                                      playing: playback.isPlaying, reset: changed)
             if changed { load(playback.track) }
             if isPlaying != playback.isPlaying { isPlaying = playback.isPlaying }
-            SyncLog.write(String(format: "%@ pos=%.2f drift=%+.3f roundTrip=%.3f offset=%+.1f %@",
-                                 playback.track.id, playback.position, changed ? 0 : drift,
-                                 playback.roundTrip, offset, playback.isPlaying ? "playing" : "paused"))
+            // Written on a change or a jump, and otherwise every ten seconds, to spare the disk.
+            let key = "\(playback.track.id) \(playback.isPlaying)"
+            if key != logged.key || abs(drift) > 0.1 || Date().timeIntervalSince(logged.at) >= 10 {
+                logged = (key, Date())
+                SyncLog.write(String(format: "%@ pos=%.2f drift=%+.3f roundTrip=%.3f offset=%+.1f %@",
+                                     playback.track.id, playback.position, changed ? 0 : drift,
+                                     playback.roundTrip, offset, playback.isPlaying ? "playing" : "paused"))
+            }
         }
     }
 
@@ -204,7 +246,8 @@ final class AppModel: ObservableObject {
         }
     }
 
-    var lyricLines: [LyricLine] { lines }
+    /// The lines in the player's own time, with the timing correction built in, ready for tapping.
+    var lyricLines: [LyricLine] { isDemo ? lines : lines.map { $0.moved(by: -offset) } }
 
     /// Where the player is now, without the timing nudge.
     var songPosition: Double { position(at: Date()) - (isDemo ? 0 : offset) }
@@ -222,8 +265,7 @@ final class AppModel: ObservableObject {
     }
 
     func restartSong() {
-        guard let track, !isDemo else { return }
-        let player: Player = track.id.hasPrefix(Player.spotify.rawValue) ? .spotify : .music
+        guard let player = followedPlayer, !isDemo else { return }
         Task {
             await bridge.rewind(player)
             poll()
@@ -242,6 +284,7 @@ final class AppModel: ObservableObject {
         // The taps already include any correction.
         setOffset(0)
         source = .tapped
+        checkedLine = -1
         show(timed)
     }
 
@@ -280,6 +323,8 @@ final class AppModel: ObservableObject {
     private func clear(to newPhase: Phase) {
         lookups.forEach { $0.cancel() }
         lookups = []
+        drawing?.cancel()
+        drawingNames = []
         if track != nil { track = nil }
         if source != nil { source = nil }
         lines = []
@@ -313,7 +358,14 @@ final class AppModel: ObservableObject {
                 while !Task.isCancelled {
                     do {
                         let result = try await lyricsStore.lyrics(
-                            for: newTrack, useTapped: UserDefaults.standard.bool(forKey: "wordTiming"))
+                            for: newTrack, useTapped: UserDefaults.standard.bool(forKey: "wordTiming"),
+                            early: { [weak self] lines, from in
+                                // Cancelled once the song changes or the final answer is in.
+                                guard let self, !Task.isCancelled else { return }
+                                source = from
+                                show(lines)
+                                SyncLog.write("\(newTrack.id) lyrics=\(from.rawValue) lines=\(lines.count) early")
+                            })
                         guard !Task.isCancelled else { return }
                         switch result {
                         case .synced(let lines, let from):
@@ -327,7 +379,7 @@ final class AppModel: ObservableObject {
                         return
                     } catch {
                         guard !Task.isCancelled else { return }
-                        phase = .message("Can't reach LRCLIB, retrying")
+                        phase = .message("Can't reach the lyrics service, retrying")
                         try? await Task.sleep(for: .seconds(10))
                     }
                 }

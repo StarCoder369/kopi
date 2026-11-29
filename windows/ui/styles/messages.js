@@ -1,6 +1,6 @@
 // Messages: the song as a conversation, with tailed bubbles, typing dots and a card for the song
 // before it starts. Translated from ChatThreadView.swift; the Mac's map cards are not here.
-import { LEAD, visible, lastStarted } from '../core/timeline.js';
+import { LEAD, visible, lastStarted, clearing } from '../core/timeline.js';
 import { noise, bounce, motion } from '../core/effects.js';
 import { FONT, clamp, quart, withEffect } from './common.js';
 
@@ -63,7 +63,14 @@ export function messages(c, { track, time, width, height, punch, effects, onDesk
   c.textBaseline = 'middle';
   c.textAlign = 'left';
 
-  if (card?.track && clock < (track.bubbles[0]?.start ?? 0) - TYPING) songCard(c, card, width, height, size, time);
+  const first = track.bubbles[0]?.start ?? 0;
+  if (card?.track && clock < first - TYPING) {
+    // The card fades out as the typing dots take over.
+    c.save();
+    c.globalAlpha *= clamp((first - TYPING - clock) / 0.5);
+    songCard(c, card, width, height, size, time);
+    c.restore();
+  }
   const list = visible(track, clock, playful ? 4 : 6);
   const upcoming = track.bubbles[lastStarted(track.bubbles, clock) + 1];
   const typing = upcoming && upcoming.start - clock <= TYPING ? upcoming : null;
@@ -124,7 +131,7 @@ export function messages(c, { track, time, width, height, punch, effects, onDesk
     const moving = effects ? [...sung].reverse().find(word => word.effect) : null;
     const move = moving ? motion(moving.effect, clock - moving.start) : { x: 0, y: 0, scale: 1 };
     c.save();
-    c.globalAlpha *= clamp((since + 0.05) / 0.25) * Math.max(0.28, 1 - age * (playful ? 0.24 : onDesktop ? 0.15 : 0.08));
+    c.globalAlpha *= clearing(track, clock) * clamp((since + 0.05) / 0.25) * Math.max(0.28, 1 - age * (playful ? 0.24 : onDesktop ? 0.15 : 0.08));
     const anchorX = playful ? x + w / 2 : sent ? x + w : x, anchorY = playful ? y + h / 2 : y + h;
     c.translate(anchorX + move.x * text / 40, anchorY + move.y * text / 40);
     if (playful) c.rotate(((noise(bubble.id * 7 + 3) - 0.5) * (4 + 8 * punch) + (1 - arrived) * (sent ? 18 : -18) * punch) * Math.PI / 180);
@@ -159,7 +166,7 @@ export function messages(c, { track, time, width, height, punch, effects, onDesk
         c.globalAlpha *= options?.wordByWord === false ? 1 : clamp(heard / 0.12);
         c.fillStyle = '#fff';
         const draw = () => c.fillText(item.word.text, -item.w / 2, 0);
-        if (effects) withEffect(c, item.word, heard, text * 0.6, punch, draw);
+        if (effects) withEffect(c, item.word, heard, text * 0.6, punch, draw, true);
         else draw();
         c.restore();
       }

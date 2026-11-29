@@ -56,13 +56,8 @@ struct CutSheetView: View {
                       palette: Palette, clock: Double, in context: inout GraphicsContext) {
         let colors = palette.scheme(stop)
         context.fill(Path(sheet), with: .color(colors.ground))
-        guard let first = stops.words.firstIndex(where: { $0.stop == stop }) else { return }
-        var members: [Int] = []
-        var index = first
-        while index < stops.words.count, stops.words[index].stop == stop {
-            members.append(index)
-            index += 1
-        }
+        let members = Flight.members(of: stop, in: stops.words)
+        guard !members.isEmpty else { return }
 
         // The whole sheet pushes in slowly and kicks a little on the beat.
         let held = max(0, clock - stops.times[stop])

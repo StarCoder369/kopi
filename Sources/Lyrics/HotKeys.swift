@@ -15,6 +15,7 @@ final class HotKeys: ObservableObject {
     private let store = ShortcutStore()
     private var registered: [EventHotKeyRef] = []
     private var monitor: Any?
+    private var resigned: NSObjectProtocol?
     var perform: (ShortcutAction) -> Void = { _ in }
 
     func start() {
@@ -66,9 +67,17 @@ final class HotKeys: ObservableObject {
         // Otherwise pressing an existing shortcut would run it instead of being recorded.
         unregister()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            // Quit still quits, rather than being recorded as a shortcut.
+            if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+               event.charactersIgnoringModifiers == "q" { return event }
             MainActor.assumeIsolated { self?.take(event) }
             return nil
         }
+        // Clicking away ends the recording, so typing works again.
+        resigned = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.stopRecording() }
+            }
     }
 
     func clear(_ action: ShortcutAction) {
@@ -79,7 +88,10 @@ final class HotKeys: ObservableObject {
     func stopRecording() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        if let resigned { NotificationCenter.default.removeObserver(resigned) }
+        resigned = nil
         recording = nil
+        hint = nil
         register()
     }
 

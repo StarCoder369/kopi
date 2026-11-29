@@ -127,7 +127,9 @@ struct MenuPanel: View {
     }
 
     private func clock(_ seconds: Double) -> String {
-        String(format: "%d:%02d", Int(seconds) / 60, Int(seconds) % 60)
+        let whole = Int(seconds)
+        return whole >= 3600 ? String(format: "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60)
+            : String(format: "%d:%02d", whole / 60, whole % 60)
     }
 
     private var status: String {
@@ -228,6 +230,7 @@ struct MenuPanel: View {
             tile("Light", "light.max", $edgeLight)
             tile("Effects", "sparkles", $wordEffects)
             tile("Maps", "map.fill", $showMaps)
+                .onChange(of: showMaps) { model.chooseTheme() }
             tile("Cover art", "photo.fill",
                  Binding(get: { coverWallpaper }, set: { coverWallpaper = $0; delegate.surfaces.refresh() }))
                 .help("Uses the album cover as your wallpaper while music plays")
@@ -382,6 +385,7 @@ private extension View {
 /// A capsule button on glass; the prominent one is solid white.
 private struct PanelButton: ButtonStyle {
     var prominent = false
+    @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -389,7 +393,7 @@ private struct PanelButton: ButtonStyle {
             .foregroundStyle(prominent ? Color.black : Color.white)
             .padding(.horizontal, 14).padding(.vertical, 9)
             .background(Capsule().fill(Color.white.opacity(prominent ? 0.95 : 0.13)))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
     }
 }

@@ -95,24 +95,16 @@ final class WalkMaps: ObservableObject {
     static let shared = WalkMaps()
     @Published private(set) var maps: [String: WalkMap] = [:]
     private var asked: Set<String> = []
+    /// Names in memory, oldest first.
+    private var recent: [String] = []
 
     private struct Saved: Codable, Sendable {
         var name: String
         var route: [CGPoint]
     }
 
-    private static let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+    private nonisolated static let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("local.lyrics.overlay/walks-north", isDirectory: true)
-
-    /// Maps fetched before are read back at launch, since the map service often refuses new
-    /// requests. Reading and unpacking the pictures happens off the main thread.
-    private init() {
-        let folder = Self.folder
-        Task {
-            let found = await Task.detached(priority: .userInitiated) { Self.saved(in: folder) }.value
-            for (name, map) in found where maps[name] == nil { maps[name] = map }
-        }
-    }
 
     /// The picture redrawn in the screen's own pixel format, so showing it converts nothing.
     nonisolated static func ready(_ image: CGImage) -> CGImage {
@@ -125,22 +117,43 @@ final class WalkMaps: ObservableObject {
         return context.makeImage() ?? image
     }
 
-    private nonisolated static func saved(in folder: URL) -> [(String, WalkMap)] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.pathExtension == "json" }.compactMap { file in
+    private nonisolated static func fileName(_ name: String) -> String { name.filter { $0.isLetter || $0.isNumber } }
+
+    /// A map saved earlier, for this place or, with no name, for any place. Reading and unpacking
+    /// the picture happens off the main thread.
+    private nonisolated static func saved(_ name: String?) -> (String, WalkMap)? {
+        let files = name.map { [folder.appendingPathComponent(fileName($0) + ".json")] }
+            ?? ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+                .filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }
+        for file in files {
             let picture = file.deletingPathExtension().appendingPathExtension("png")
             guard let data = try? Data(contentsOf: file),
                   let saved = try? JSONDecoder().decode(Saved.self, from: data),
                   let source = CGImageSourceCreateWithURL(picture as CFURL, nil),
                   let image = CGImageSourceCreateImageAtIndex(
-                    source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
+                    source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { continue }
             return (saved.name, WalkMap(image: ready(image), route: saved.route))
         }
+        return nil
+    }
+
+    private func readSaved(_ name: String?) async -> (String, WalkMap)? {
+        await Task.detached(priority: .userInitiated) { Self.saved(name) }.value
+    }
+
+    /// Each picture is about ten megabytes, so only the newest two stay in memory.
+    private func hold(_ map: WalkMap, name: String) {
+        recent.removeAll { $0 == name }
+        recent.append(name)
+        var next = maps
+        next[name] = map
+        while recent.count > 2 { next[recent.removeFirst()] = nil }
+        maps = next
     }
 
     private func keep(_ map: WalkMap, name: String) {
         try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-        let base = Self.folder.appendingPathComponent(name.filter { $0.isLetter || $0.isNumber })
+        let base = Self.folder.appendingPathComponent(Self.fileName(name))
         guard let picture = NSBitmapImageRep(cgImage: map.image).representation(using: .png, properties: [:]),
               let data = try? JSONEncoder().encode(Saved(name: name, route: map.route)),
               (try? picture.write(to: base.appendingPathExtension("png"))) != nil else { return }
@@ -150,13 +163,20 @@ final class WalkMaps: ObservableObject {
     func load(_ place: Place) async {
         guard maps[place.name] == nil, !asked.contains(place.name) else { return }
         asked.insert(place.name)
-        // Failures are usually passing, so it keeps trying, further apart each time.
+        // Asked again later if this stops early.
+        defer { asked.remove(place.name) }
+        if let (name, map) = await readSaved(place.name) { return hold(map, name: name) }
+        // Walk a saved map while this one is fetched.
+        if maps.isEmpty, let (name, map) = await readSaved(nil) { hold(map, name: name) }
+        // Failures are usually passing, so it keeps trying, further apart each time, until the
+        // style is no longer showing.
         var wait = 0.0
-        while maps[place.name] == nil {
-            try? await Task.sleep(for: .seconds(wait))
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(wait)) } catch { return }
             if let map = await WalkMap.make(around: place) {
-                maps[place.name] = map
+                hold(map, name: place.name)
                 keep(map, name: place.name)
+                return
             }
             wait = min(120, max(4, wait * 2))
         }
@@ -215,7 +235,7 @@ struct MapWalkView: View {
                     .opacity(view.presence)
                 }
             }
-            .onAppear { Task { await store.load(place) } }
+            .task(id: place.name) { await store.load(place) }
         }
     }
 

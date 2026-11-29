@@ -88,6 +88,7 @@ struct LayoutPanel: View {
 }
 
 struct ScreenPanel: View {
+    @AppStorage("savePower") private var savePower = false
     let surfaces: Surfaces
     @AppStorage("mode") private var mode = DisplayMode.overlay.rawValue
     @AppStorage("screen") private var screen = ""
@@ -120,6 +121,7 @@ struct ScreenPanel: View {
             }
             Toggle("Hide lyrics when no music is playing", isOn: $hideWhenQuiet)
             Toggle("Keep screen awake while music plays", isOn: $keepAwake)
+            Toggle("Save power (20 frames a second instead of 30)", isOn: $savePower)
             Toggle("Show lyrics on the lock screen", isOn: $lockScreen)
             if lockScreen {
                 ForEach(NSScreen.screens.map(\.localizedName), id: \.self) { display in
@@ -128,10 +130,10 @@ struct ScreenPanel: View {
                         set: { LockScreen.set($0, display: display); lockDisplays += 1 }))
                         .padding(.leading, 14)
                 }
+                Text("Anyone who sees your locked Mac can read them. Uses a private macOS feature that an update can break. Move the pointer or press a key to see the password field. Keyboard shortcuts do not work while locked; use the button on the lock screen.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Anyone who sees your locked Mac can read them. Uses a private macOS feature that an update can break. Move the pointer or press a key to see the password field. Keyboard shortcuts do not work while locked; use the button on the lock screen.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .pageForm()
         .onChange(of: [mode, screen]) { surfaces.refresh() }
@@ -173,6 +175,7 @@ struct EffectsPanel: View {
             Toggle("Words appear as they are sung", isOn: $wordByWord)
             Toggle("Word effects (break, burn, rain, hearts, fall and more)", isOn: $wordEffects)
             Toggle("Map cards", isOn: $showMaps)
+                .onChange(of: showMaps) { AppDelegate.current?.model.chooseTheme() }
             Toggle("Swaying, thumping messages", isOn: $cameraMotion)
         }
         .pageForm()

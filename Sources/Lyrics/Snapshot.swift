@@ -126,8 +126,7 @@ enum Snapshot {
             ForEach(newThemes, id: \.self) { theme in
                 HStack(spacing: 6) {
                     ForEach([2.45, 5.6, 9.5], id: \.self) { moment in
-                        ThemeScene(theme: theme, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait),
-                                   track: Demo.track, accent: pink, tempo: 100, time: moment, punch: 0.8, maps: walkMaps,
+                        ThemeScene(theme: theme, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait), accent: pink, tempo: 100, time: moment, punch: 0.8,
                                    darken: true)
                             .frame(width: 520, height: 310)
                             .background(Color(red: 0.2, green: 0.26, blue: 0.33))
@@ -150,9 +149,8 @@ enum Snapshot {
             ForEach([Theme.river], id: \.self) { theme in
                 HStack(spacing: 6) {
                     ForEach([1.5, 4.6, 7.3], id: \.self) { moment in
-                        ThemeScene(theme: theme, words: WordTrack(lines: Demo.lines), timeline: ChatTimeline(lines: Demo.lines),
-                                   track: Demo.track, accent: Color(red: 0.35, green: 0.6, blue: 1), tempo: 100,
-                                   time: moment, punch: 0.75, maps: [:], darken: true)
+                        ThemeScene(theme: theme, words: WordTrack(lines: Demo.lines), timeline: ChatTimeline(lines: Demo.lines), accent: Color(red: 0.35, green: 0.6, blue: 1), tempo: 100,
+                                   time: moment, punch: 0.75, darken: true)
                             .frame(width: 735, height: 478).background(Color.black).clipped()
                             .environment(\.colorScheme, .dark)
                     }
@@ -165,9 +163,8 @@ enum Snapshot {
         }
         let calm = HStack(spacing: 6) {
             ForEach([Theme.flight, .walk], id: \.self) { theme in
-                ThemeScene(theme: theme, words: WordTrack(lines: Demo.lines), timeline: ChatTimeline(lines: Demo.lines),
-                           track: Demo.track, accent: Color(red: 0.35, green: 0.6, blue: 1), tempo: 100,
-                           time: 4.6, punch: 0.75, maps: [:], darken: true, forceStill: true)
+                ThemeScene(theme: theme, words: WordTrack(lines: Demo.lines), timeline: ChatTimeline(lines: Demo.lines), accent: Color(red: 0.35, green: 0.6, blue: 1), tempo: 100,
+                           time: 4.6, punch: 0.75, darken: true, forceStill: true)
                     .frame(width: 520, height: 320).background(Color.black)
             }
         }
@@ -179,9 +176,8 @@ enum Snapshot {
             ForEach([[1.4, 2.18, 2.3, 2.5], [3.0, 5.2, 5.32, 6.2]], id: \.self) { row in
                 HStack(spacing: 6) {
                     ForEach(row, id: \.self) { moment in
-                        ThemeScene(theme: .flight, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait),
-                                   track: Demo.track, accent: Color(red: 0.45, green: 0.55, blue: 1), tempo: 100,
-                                   time: moment, punch: 0.85, maps: [:], darken: true)
+                        ThemeScene(theme: .flight, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait), accent: Color(red: 0.45, green: 0.55, blue: 1), tempo: 100,
+                                   time: moment, punch: 0.85, darken: true)
                             .frame(width: 520, height: 320)
                             .background(Color.black)
                             .environment(\.colorScheme, .dark)
@@ -197,9 +193,8 @@ enum Snapshot {
             ForEach([Theme.orbit], id: \.self) { theme in
                 HStack(spacing: 6) {
                     ForEach([2.2, 5.45, 6.6, 9.6], id: \.self) { moment in
-                        ThemeScene(theme: theme, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait),
-                                   track: Demo.track, accent: Color(red: 0.95, green: 0.45, blue: 0.75), tempo: 100,
-                                   time: moment, punch: 0.85, maps: [:], darken: true)
+                        ThemeScene(theme: theme, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait), accent: Color(red: 0.95, green: 0.45, blue: 0.75), tempo: 100,
+                                   time: moment, punch: 0.85, darken: true)
                             .frame(width: 520, height: 320)
                             .background(Color.black)
                             .environment(\.colorScheme, .dark)
@@ -218,8 +213,7 @@ enum Snapshot {
             ForEach([[1.3, 2.0, 2.6], [3.4, 4.15, 5.6]], id: \.self) { row in
                 HStack(spacing: 6) {
                     ForEach(row, id: \.self) { moment in
-                        ThemeScene(theme: .river, words: WordTrack(lines: quick), timeline: ChatTimeline(lines: quick),
-                                   track: Demo.track, accent: .blue, tempo: 100, time: moment, punch: 0.8, maps: [:])
+                        ThemeScene(theme: .river, words: WordTrack(lines: quick), timeline: ChatTimeline(lines: quick), accent: .blue, tempo: 100, time: moment, punch: 0.8)
                             .frame(width: 735, height: 478).background(Color.black).clipped()
                     }
                 }
@@ -234,9 +228,8 @@ enum Snapshot {
                 ForEach([[1.5, 2.3, 3.4], [4.25, 5.9, 9.6]], id: \.self) { row in
                     HStack(spacing: 6) {
                         ForEach(row, id: \.self) { moment in
-                            ThemeScene(theme: theme, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait),
-                                       track: Demo.track, accent: Color(red: 0.95, green: 0.35, blue: 0.3), tempo: 100,
-                                       time: moment, punch: 0.8, maps: [:])
+                            ThemeScene(theme: theme, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait), accent: Color(red: 0.95, green: 0.35, blue: 0.3), tempo: 100,
+                                       time: moment, punch: 0.8)
                                 .frame(width: 640, height: 400)
                                 .background(Color.black).clipped()
                                 .environment(\.colorScheme, .dark)
@@ -245,9 +238,8 @@ enum Snapshot {
                 }
                 HStack(spacing: 6) {
                     ForEach([3.4, 5.9], id: \.self) { moment in
-                        ThemeScene(theme: theme, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait),
-                                   track: Demo.track, accent: Color(red: 0.3, green: 0.65, blue: 1), tempo: 100,
-                                   time: moment, punch: 0.8, maps: [:], darken: true, onDesktop: true)
+                        ThemeScene(theme: theme, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait), accent: Color(red: 0.3, green: 0.65, blue: 1), tempo: 100,
+                                   time: moment, punch: 0.8, darken: true, onDesktop: true)
                             .frame(width: 963, height: 600)
                             .background(Color(red: 0.35, green: 0.45, blue: 0.55)).clipped()
                     }
@@ -310,32 +302,20 @@ enum Snapshot {
     /// The real window drawn off screen. Frosted materials look flatter here than on screen.
     private static func gallery(to url: URL, page: Page = .styles) async {
         let model = AppModel()
-        let view = GalleryView(model: model, surfaces: Surfaces(model: model), page: page)
+        // Long enough for maps to load and a few practice lines to arrive.
+        await shoot(GalleryView(model: model, surfaces: Surfaces(model: model), page: page),
+                    size: NSSize(width: 1080, height: 820), wait: page == .styles ? 5 : 9, to: url)
+    }
+
+    private static func shoot(_ view: some View, size: NSSize, wait: Double = 2, to url: URL) async {
         let host = NSHostingView(rootView: view)
-        let window = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: 1080, height: 820),
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -5000, y: -5000), size: size),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         // Without this, closing releases the window a second time and crashes.
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderFrontRegardless()
-        // Long enough for maps to load and a few practice lines to arrive.
-        try? await Task.sleep(for: .seconds(page == .styles ? 5 : 9))
-        host.layoutSubtreeIfNeeded()
-        if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
-            host.cacheDisplay(in: host.bounds, to: rep)
-            try? rep.representation(using: .png, properties: [:])?.write(to: url)
-        }
-        window.close()
-    }
-
-    private static func shoot(_ view: some View, size: NSSize, to url: URL) async {
-        let host = NSHostingView(rootView: view)
-        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -5000, y: -5000), size: size),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        window.orderFrontRegardless()
-        try? await Task.sleep(for: .seconds(2))
+        try? await Task.sleep(for: .seconds(wait))
         host.layoutSubtreeIfNeeded()
         if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
             host.cacheDisplay(in: host.bounds, to: rep)

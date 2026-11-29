@@ -38,8 +38,8 @@ enum Film {
 
         func backdrop(_ index: Int) -> Backdrop { Backdrop(colors: StyleInfo.all.first { $0.theme == [Theme.messages, .lens, .flight, .constellation, .wall][index] }!.colors) }
         func styled(_ theme: Theme, _ time: Double, _ accent: Color) -> ThemeScene {
-            ThemeScene(theme: theme, words: words, timeline: timeline, track: Demo.track, accent: accent,
-                       tempo: tempo, time: time, heard: nil, punch: punch, maps: [:])
+            ThemeScene(theme: theme, words: words, timeline: timeline, accent: accent,
+                       tempo: tempo, time: time, heard: nil, punch: punch)
         }
         let blue = Color(red: 0.45, green: 0.65, blue: 1)
 

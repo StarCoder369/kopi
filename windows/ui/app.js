@@ -29,7 +29,21 @@ function save(changes) {
 
 // MARK: - Stage
 
-function frame() {
+/** Milliseconds between preview pictures: 30 a second in front, 5 behind another window. */
+const pause = () => (document.hasFocus() ? 1000 / 30 : 200);
+
+/** Draws the next picture on the first screen refresh after the pause has nearly passed. */
+function paced(since) {
+  requestAnimationFrame(now => (now - since < pause() - 4 ? paced(since) : frame(now)));
+}
+
+function frame(now = performance.now()) {
+  // A picture that fails to draw must not stop the ones after it.
+  try { draw(); } catch (error) { console.error(error); }
+  paced(now);
+}
+
+function draw() {
   const { context, width, height } = prepare($('stage'));
   const live = music?.state.lyrics ? music.state : null;
   const lyrics = live?.lyrics ?? demo;
@@ -40,7 +54,6 @@ function frame() {
                       time: reduced.matches ? 0 : elapsed });
   drawStage(context, { lyrics, time, width, height, hue: live?.hue ?? 214, settings, onDesktop: false,
                        clear: [64, 150], card: live ? { track: live.track, cover: live.cover } : null });
-  requestAnimationFrame(frame);
 }
 
 // MARK: - Dock and player
@@ -195,14 +208,16 @@ function settingsPanel() {
   invoke('monitors').then(names => {
     if (!names || names.length < 2) return;
     displays.append(choices('Display', [['', 'Main'], ...names.map((name, i) => [name, `Display ${i + 1}`])],
-      settings.display, value => { save({ display: value }); invoke('set_display', { name: value }); }));
-  });
+      settings.display, value => { save({ display: value }); invoke('set_display', { name: value }).catch(() => {}); }));
+  }).catch(() => {});
   const startup = el('div', '', 'stack');
+  const failed = el('span', '', 'note');
   invoke('autostart').then(on => {
     if (on === null) return;
     startup.append(toggle('Start kopi when you sign in', on,
-      value => invoke('set_autostart', { on: value }).catch(error => startup.append(el('span', String(error), 'note')))));
-  });
+      value => invoke('set_autostart', { on: value }).then(() => { failed.textContent = ''; })
+        .catch(error => { failed.textContent = String(error); })), failed);
+  }).catch(() => {});
   const problem = el('span', '', 'note');
   const keys = el('div', '', 'stack');
   keys.append(row('Show or hide lyrics', el('kbd', 'Ctrl Alt L')), row('Next style', el('kbd', 'Ctrl Alt N')),
@@ -215,7 +230,8 @@ function settingsPanel() {
     get.hidden = true;
     try {
       const installed = (await invoke('version')) ?? '0.0.0';
-      const reply = await fetch('https://api.github.com/repos/amnotpopichu/kopi/releases?per_page=30');
+      const reply = await fetch('https://api.github.com/repos/amnotpopichu/kopi/releases?per_page=30',
+        { signal: AbortSignal.timeout(10_000) });
       if (!reply.ok) throw new Error();
       const found = newestAfter(installed, await reply.json());
       status.textContent = found ? `Version ${found} is available. You have ${installed}.` : `${installed} is the newest.`;

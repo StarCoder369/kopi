@@ -6,14 +6,16 @@ public struct FeatureStore: Sendable {
 
     public func features(for track: Track) async -> SongFeatures {
         let file = DiskCache.file("features", track)
-        if let cached: SongFeatures = DiskCache.read(file) { return cached }
+        if let cached: SongFeatures = DiskCache.read(file) { return cached.checked }
 
         var features = SongFeatures()
         if let id = track.spotifyID, let found = try? await reccoBeats(spotifyID: id) {
             features = found
         }
+        features = features.checked
         if features.tempo == nil { features.tempo = track.bpmTag }
         if features.tempo == nil { features.tempo = try? await deezerTempo(track) }
+        features = features.checked
 
         // Do not cache a total miss, so it is asked again next time.
         if features != SongFeatures() { DiskCache.write(features, to: file) }
@@ -44,5 +46,14 @@ public struct FeatureStore: Sendable {
               let detail: Detail = try await HTTP.get("https://api.deezer.com/track/\(match.id)"),
               let bpm = detail.bpm, bpm > 0 else { return nil }
         return bpm
+    }
+}
+
+private extension SongFeatures {
+    /// Drops a tempo no song could have, whether it came from a source or from the cache.
+    var checked: SongFeatures {
+        var result = self
+        if result.tempo?.isMusicalTempo == false { result.tempo = nil }
+        return result
     }
 }

@@ -197,3 +197,48 @@ struct KopiSwatches: View {
         }
     }
 }
+
+/// The round album cover beside a song's name.
+struct CoverThumb: View {
+    var image: NSImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(nsImage: image).resizable()
+            } else {
+                Color.white.opacity(0.09).overlay(Image(systemName: "music.note").font(.system(size: 12)))
+            }
+        }
+        .frame(width: 34, height: 34)
+        .clipShape(Circle())
+    }
+}
+
+/// Previous, play or pause, and next.
+struct PlayerControls: View {
+    @ObservedObject var model: AppModel
+    var spacing: CGFloat = 0
+    /// Whether the space bar plays and pauses.
+    var spaceBar = false
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            control("backward.fill", "Previous song", .previous)
+            control(model.isPlaying ? "pause.fill" : "play.fill", model.isPlaying ? "Pause" : "Play", .playPause)
+                .keyboardShortcut(spaceBar ? KeyboardShortcut(.space, modifiers: []) : nil)
+            control("forward.fill", "Next song", .next)
+        }
+        .disabled(model.track == nil || model.isDemo)
+        .opacity(model.track == nil || model.isDemo ? 0.35 : 1)
+    }
+
+    private func control(_ symbol: String, _ name: String, _ command: PlayerCommand) -> some View {
+        Button { model.control(command) } label: {
+            Image(systemName: symbol).font(.system(size: 13)).frame(width: 30, height: 30).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(name)
+        .help(name)
+    }
+}

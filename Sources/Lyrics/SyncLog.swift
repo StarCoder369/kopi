@@ -13,8 +13,11 @@ enum SyncLog {
 
     @MainActor
     static func write(_ text: String) {
-        // About three hours of playback.
-        guard lines < 20_000 else { return }
+        // Starts over after about three hours of playback, so the newest events are always kept.
+        if lines >= 20_000 {
+            try? handle?.truncate(atOffset: 0)
+            lines = 0
+        }
         lines += 1
         let stamp = Date().formatted(.iso8601.time(includingFractionalSeconds: true))
         try? handle?.write(contentsOf: Data("\(stamp) \(text)\n".utf8))

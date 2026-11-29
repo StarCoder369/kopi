@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow, WindowEvent};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt as _, ShortcutState};
 use tauri_plugin_opener::OpenerExt as _;
@@ -38,8 +38,10 @@ const SHORTCUTS: [(&str, &str); 3] =
 #[derive(Default)]
 struct Display(Mutex<String>);
 
-/// How often the overlay is checked against the displays and the taskbar.
-const PLACEMENT_CHECK: Duration = Duration::from_secs(2);
+/// How often the app window is checked for being in front.
+const FRONT_CHECK: Duration = Duration::from_millis(250);
+/// Every so many of those, the overlay is also checked against the displays and the taskbar.
+const CHECKS_PER_PLACEMENT: u32 = 8;
 
 #[tauri::command(async)]
 fn now_playing() -> Result<Option<kopi_media::Track>, String> {
@@ -67,14 +69,6 @@ fn monitors(app: AppHandle) -> Result<Vec<String>, String> {
 fn set_display(app: AppHandle, name: String) -> Result<(), String> {
     *app.state::<Display>().0.lock().expect("the display name") = name;
     place_overlay(&app).map_err(|error| error.to_string())
-}
-
-/// Whether the app window is in front, for the overlay to ask once it is listening.
-#[tauri::command]
-fn app_in_front(app: AppHandle) -> bool {
-    app.get_webview_window("main").is_some_and(|window| {
-        window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false)
-    })
 }
 
 fn place_overlay(app: &AppHandle) -> tauri::Result<()> {
@@ -153,6 +147,7 @@ fn version(app: AppHandle) -> String {
 fn step_aside(app: AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.minimize();
+        let _ = app.emit_to("overlay", "browsing", false);
     }
 }
 
@@ -162,6 +157,33 @@ fn open_downloads(app: AppHandle) -> Result<(), String> {
     app.opener()
         .open_url("https://github.com/amnotpopichu/kopi/releases", None::<&str>)
         .map_err(|error| error.to_string())
+}
+
+/// Whether the app window is the one being used.
+///
+/// Asked of Windows itself: its focus events are unreliable for a window holding a web view, and
+/// one missed event would leave the lyrics hidden.
+fn app_in_front(app: &AppHandle) -> bool {
+    app.get_webview_window("main").is_some_and(|window| {
+        window.is_visible().unwrap_or(false)
+            && !window.is_minimized().unwrap_or(false)
+            && is_foreground(&window)
+    })
+}
+
+#[cfg(windows)]
+fn is_foreground(window: &WebviewWindow) -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> *mut std::ffi::c_void;
+    }
+    // SAFETY: it takes nothing and only returns a handle, which is compared and never used.
+    window.hwnd().is_ok_and(|own| own.0 == unsafe { GetForegroundWindow() })
+}
+
+#[cfg(not(windows))]
+fn is_foreground(window: &WebviewWindow) -> bool {
+    window.is_focused().unwrap_or(false)
 }
 
 fn show_app(app: &AppHandle) {
@@ -182,24 +204,17 @@ fn main() {
         .manage(Display::default())
         .invoke_handler(tauri::generate_handler![
             now_playing, cover, control, monitors, set_display, set_shortcuts, autostart, set_autostart,
-            version, open_downloads, step_aside, app_in_front
+            version, open_downloads, step_aside
         ])
         .on_window_event(|window, event| {
             if window.label() != "main" {
                 return;
             }
-            match event {
-                // Closing the app window leaves kopi running in the tray.
-                WindowEvent::CloseRequested { api, .. } => {
-                    api.prevent_close();
-                    let _ = window.hide();
-                    let _ = window.app_handle().emit_to("overlay", "browsing", false);
-                }
-                // The lyrics step aside while the app window is being used, so they never cover it.
-                WindowEvent::Focused(focused) => {
-                    let _ = window.app_handle().emit_to("overlay", "browsing", *focused);
-                }
-                _ => {}
+            // Closing the app window leaves kopi running in the tray.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+                let _ = window.app_handle().emit_to("overlay", "browsing", false);
             }
         })
         .setup(|app| {
@@ -209,12 +224,19 @@ fn main() {
             overlay.set_ignore_cursor_events(true)?;
             overlay.show()?;
 
-            // Displays are unplugged and resized, and the taskbar moves, with no event to say so.
             let watched = handle.clone();
-            std::thread::spawn(move || loop {
-                std::thread::sleep(PLACEMENT_CHECK);
-                // A display caught mid-change is tried again at the next check.
-                let _ = place_overlay(&watched);
+            std::thread::spawn(move || {
+                for check in 1u32.. {
+                    std::thread::sleep(FRONT_CHECK);
+                    // The lyrics step aside while the app window is being used, so they never
+                    // cover it. Said every time, so the overlay cannot miss it.
+                    let _ = watched.emit_to("overlay", "browsing", app_in_front(&watched));
+                    // Displays are unplugged and resized, and the taskbar moves, with no event to
+                    // say so. A display caught mid-change is tried again at the next check.
+                    if check % CHECKS_PER_PLACEMENT == 0 {
+                        let _ = place_overlay(&watched);
+                    }
+                }
             });
 
             let mut styles = Vec::new();

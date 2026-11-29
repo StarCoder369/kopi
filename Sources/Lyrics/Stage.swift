@@ -23,6 +23,8 @@ struct LiveStage: View {
     var onLockScreen = false
     /// Set when drawn inside the lyrics window, which sizes the text and is never hidden.
     var windowTextSize: Double?
+    /// Set by the lock screen while its lyrics are out of the way.
+    var resting = false
     @AppStorage("wordByWord") private var wordByWord = true
     @AppStorage("showMaps") private var showMaps = true
     @AppStorage("textSize") private var textSize = BubbleSize.medium.rawValue
@@ -33,6 +35,8 @@ struct LiveStage: View {
     @AppStorage("darkStage") private var darkStage = true
     @Environment(\.accessibilityReduceMotion) private var still
     @AppStorage("coverWallpaper") private var coverWallpaper = false
+    // Watched so the pace changes at once.
+    @AppStorage("savePower") private var savePower = false
     // Watched so a change in the look redraws even while paused.
     @AppStorage("font") private var font = ""
     @AppStorage("matchSong") private var matchSong = true
@@ -40,8 +44,16 @@ struct LiveStage: View {
     @AppStorage("sentHex") private var sentHex = ""
     @AppStorage("receivedHex") private var receivedHex = ""
 
+    /// Nothing to show on screen: no frames are drawn.
+    private var unseen: Bool {
+        if model.isAsleep { return true }
+        // The lyrics window can be seen whenever the displays are awake.
+        guard overlay, windowTextSize == nil else { return false }
+        return onLockScreen ? resting : model.isTapping || model.isBrowsing || model.isLocked
+    }
+
     var body: some View {
-        let stage = TimelineView(.animation(minimumInterval: 1 / 30, paused: !model.isPlaying)) { context in
+        let stage = TimelineView(.animation(minimumInterval: 1 / Pace.lyrics, paused: !model.isPlaying || unseen)) { context in
             theme(at: model.position(at: context.date), heard: model.listener.pulse(at: context.date))
                 .id("\(font)\(matchSong)\(accentHex)\(sentHex)\(receivedHex)")
         }
@@ -52,7 +64,9 @@ struct LiveStage: View {
                 : model.isTapping || model.isBrowsing || (hideWhenQuiet && !model.isPlaying)
             stage
                 .opacity(quiet ? 0 : 1)
-                .animation(.easeInOut(duration: 0.4), value: quiet)
+                // Lingers on the way out when the music pauses; clears fast for the kopi window.
+                .animation(.easeOut(duration: quiet && !model.isBrowsing && !model.isTapping ? 0.9 : 0.35),
+                           value: quiet)
         } else if model.theme == .messages {
             stage
                 .aspectRatio(9 / 17, contentMode: .fit)
@@ -69,9 +83,10 @@ struct LiveStage: View {
     @ViewBuilder
     private func theme(at time: Double, heard: Double?) -> some View {
         if case .ready(let timeline) = model.phase, model.theme != .messages {
-            ThemeScene(theme: model.theme, words: model.words, timeline: timeline, track: model.track,
+            ThemeScene(theme: model.theme, words: model.words, timeline: timeline,
                        accent: SongStyle.accent(model.track), tempo: model.features.tempo, time: time,
-                       heard: heard, punch: model.punch, maps: model.maps, // A dark backdrop on the lock screen would hide the password field.
+                       heard: heard, punch: model.punch,
+                       // A dark backdrop on the lock screen would hide the password field.
                        // The cover wallpaper is already dimmed, and a dark layer would hide it.
                        darken: overlay && darkStage && !onLockScreen && windowTextSize == nil
                            && !(coverWallpaper && model.artwork != nil),
@@ -136,7 +151,9 @@ struct LiveEdgeLight: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20, paused: !model.isPlaying)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 20,
+                                paused: !model.isPlaying || model.isBrowsing || model.isTapping
+                                    || model.isLocked || model.isAsleep)) { context in
             let time = model.position(at: context.date)
             let line = model.words.index(at: time).map { model.words.stars[$0].word.start }
             // With less motion the light holds one steady glow.

@@ -39,7 +39,7 @@ public extension ChatTimeline {
         let end = start + duration
 
         var steps: [Double] = []
-        if let tempo, tempo > 0 {
+        if let tempo, tempo.isMusicalTempo {
             var beat = 60 / tempo
             // Very fast tempos hop every other beat.
             if beat < 0.38 { beat *= 2 }

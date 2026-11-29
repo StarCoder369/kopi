@@ -65,6 +65,7 @@ final class LockScreen {
 
     private func changed(_ locked: Bool) {
         isLocked = locked
+        model.isLocked = locked
         // Hiding from the lock screen button lasts for that lock only.
         if locked { UserDefaults.standard.set(true, forKey: "lockShown") }
         SyncLog.write("lock screen: \(locked ? "locked" : "unlocked") enabled=\(Self.isEnabled)")
@@ -165,46 +166,18 @@ final class LockScreen {
     }
 
     private static func makePanel(model: AppModel) -> NSPanel {
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
-                            backing: .buffered, defer: false)
-        panel.isReleasedWhenClosed = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
+        let panel = NSPanel.seeThrough(NSHostingView(rootView: LockStage(model: model)))
         panel.ignoresMouseEvents = true
         panel.canBecomeVisibleWithoutLogin = true
-        let host = NSHostingView(rootView: LockStage(model: model))
-        host.sizingOptions = []
-        panel.contentView = host
         return panel
     }
 
     private static func makeButton() -> NSPanel {
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
-                            backing: .buffered, defer: false)
-        panel.isReleasedWhenClosed = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
+        let panel = NSPanel.seeThrough(FirstClickView(rootView: LockButton()))
         panel.canBecomeVisibleWithoutLogin = true
-        let host = FirstClickView(rootView: LockButton())
-        host.sizingOptions = []
-        panel.contentView = host
         return panel
     }
 
-    /// Checks that the private calls exist and accept an invisible window, without locking anything.
-    static func selfTest(model: AppModel) -> String {
-        guard let space = SkyLightSpace() else { return "SkyLight calls not found" }
-        let panel = makePanel(model: model)
-        panel.alphaValue = 0
-        panel.setFrame(NSRect(x: 0, y: 0, width: 10, height: 10), display: false)
-        panel.orderFrontRegardless()
-        let result = space.add(panel)
-        panel.close()
-        let removed = space.remove()
-        return "space \(space.id), adding a window returned \(result), removing the space \(removed ? "worked" : "is not available")"
-    }
 }
 
 /// Whether the lyrics currently have the whole locked screen.
@@ -234,7 +207,7 @@ struct LockStage: View {
                 if !paintsAll { background }
                 // Lyrics stay in the middle, below the clock; a style that is a whole picture fills
                 // the screen.
-                LiveStage(model: model, overlay: true, onLockScreen: true)
+                LiveStage(model: model, overlay: true, onLockScreen: true, resting: !visible)
                     .frame(width: space.size.width, height: space.size.height * (paintsAll ? 1 : 0.62))
                     // Older lines fade out at the top of their band rather than being cut off.
                     .mask(LinearGradient(stops: [.init(color: paintsAll ? .black : .clear, location: 0),
@@ -266,7 +239,7 @@ struct LockStage: View {
     @ViewBuilder
     private var background: some View {
         if UserDefaults.standard.bool(forKey: "coverWallpaper"), model.artwork != nil {
-            LiveWallpaper(model: model)
+            LiveWallpaper(model: model, onLockScreen: true, resting: !(shown && cover.covering) && !forceCover)
         } else {
             let colors = (StyleInfo.all.first { $0.theme == model.theme } ?? StyleInfo.all[0]).colors
             ZStack {

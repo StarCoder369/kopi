@@ -24,9 +24,6 @@ check(lines[0].words.last!.end <= 14.5001, "words end before the next line")
 check(zip(lines[0].words, lines[0].words.dropFirst()).allSatisfy { abs($0.end - $1.start) < 0.0001 },
       "words are contiguous")
 check(lines[2].words.isEmpty, "empty line is a break")
-check(lines.activeIndex(at: 9.9) == nil, "nothing active before the first line")
-check(lines.activeIndex(at: 10) == 0, "line active at its start")
-check(lines.activeIndex(at: 999) == 3, "last line stays active")
 check(LRCParser.parse("[offset:500]\n[00:10.00]hi", trackDuration: 20).first?.start == 9.5, "offset tag applied")
 check(LRCParser.parse("just words", trackDuration: 20).isEmpty, "untimed text gives no lines")
 
@@ -237,6 +234,31 @@ check(sungOnce.singing(at: 30.1) == 1, "bumping returns with the next line")
 check(sungOnce.presence(at: 5) == 0 && sungOnce.presence(at: 11) == 1, "styles appear with the first line")
 check(sungOnce.presence(at: 22) == 0 && sungOnce.presence(at: 30) == 1, "styles leave through a long pause and return")
 check(sungOnce.presence(at: 200) == 0, "styles leave after the last line")
+
+let noted = LineTidy.prepare(LRCParser.parse(
+    "[00:01.00]paper kites\n[00:04.00]( Transition to Part II )\n[00:08.00][Verse 2]\n[00:12.00](paper kites)\n[00:16.00]glass will break",
+    trackDuration: 20))
+check(noted.map(\.words.isEmpty) == [false, true, true, false, false], "section notes become breaks, sung asides stay")
+check(noted.filter { !$0.words.isEmpty }.allSatisfy { line in line.words.contains { $0.effect != nil } }, "every line has an effect")
+check(noted[4].words.compactMap(\.effect) == [.shatter] && LineTidy.prepare(noted) == noted, "real effect words are left alone")
+check(sungOnce.clearing(at: 11) == 1 && sungOnce.clearing(at: 17.2) > 0 && sungOnce.clearing(at: 17.2) < 1, "messages fade before clearing")
+
+let later = LRCParser.parse("[00:10.00]stay here", trackDuration: 20)[0].moved(by: -1.5)
+check(later.start == 8.5 && later.words.first?.start == 8.5, "a correction moves a line and its words")
+
+// Untrusted numbers and text from lyric sources.
+check(LRCParser.parse("[offset:nan]\n[00:10.00]hi", trackDuration: 20).first?.start == 10, "a non-number offset is ignored")
+check(LRCParser.parse("[00:nan]hi\n[00:05.00]there", trackDuration: 20).map(\.start) == [5], "a non-number time is dropped")
+check(TTMLParser.parse(Data(#"<tt><body><div><p><span begin="nan" end="1e999">hi</span></p></div></body></tt>"#.utf8)).isEmpty,
+      "non-finite word times are dropped")
+let endless = ChatTimeline(lines: LRCParser.parse("[00:01.00]paper kites", trackDuration: 20))
+check(endless.journey(for: endless.bubbles[0], tempo: 1e12).steps.count < 100, "an impossible tempo cannot run away")
+check(!NetEaseSong(id: 1, name: "Kite", artists: [.init(name: "Someone")], duration: 20_000)
+    .matches(Track(id: "x", title: "Kite", artist: "", album: "", duration: 20)), "no artist, no match")
+let hostileStart = Date()
+_ = NetEaseSong(id: 2, name: String(repeating: "(", count: 200_000), artists: [], duration: 20_000)
+    .matches(Track(id: "x", title: "Kite", artist: "Someone", album: "", duration: 20))
+check(Date().timeIntervalSince(hostileStart) < 1, "a hostile title is quick to compare")
 
 check(Effect.tag(for: "Breaking") == .shatter && Effect.tag(for: "love") == .love && Effect.tag(for: "shake") == .shake,
       "break shatters, love gets hearts")

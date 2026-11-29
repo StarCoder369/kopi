@@ -36,7 +36,7 @@ struct FlightView: View {
             // Farthest first, so nearer words cover them.
             ForEach(Array(first...now), id: \.self) { index in
                 let stop = stops.words[index].stop
-                let members = stops.words.indices.filter { stops.words[$0].stop == stop }
+                let members = Flight.members(of: stop, in: stops.words)
                 // Seconds since the phrase after this one began.
                 let left: Double = stop + 1 < stops.times.count ? input.time + Pop.lead - stops.times[stop + 1] : -1
                 // How far the flight to this phrase has got.
@@ -131,7 +131,6 @@ struct FlightView: View {
         let turnY: Double = max(-1.3, min(1.3, station.yaw - camera.yaw))
         let turnX: Double = max(-1.0, min(1.0, station.pitch - camera.pitch))
         let lean = CGSize(width: sin(turnY) * 0.03, height: 0.012 - sin(turnX) * 0.03)
-        let playing = input.effectsOn && current && word.effect.map { age < $0.duration } == true
 
         // Rounded, so the picture of the word is redrawn only when its look changes noticeably.
         let steady = CGSize(width: (lean.width * 250).rounded() / 250, height: (lean.height * 250).rounded() / 250)
@@ -152,7 +151,7 @@ struct FlightView: View {
                 }
             }
             .scaleEffect(max(0.01, size / base))
-            .modifier(EffectLook(effect: playing ? word.effect : nil, elapsed: max(0, age), punch: input.punch,
+            .modifier(EffectLook(effect: current ? input.effect(on: word, age: age) : nil, elapsed: max(0, age), punch: input.punch,
                                  unit: size * 0.4))
             .scaleEffect(grow)
             .scaleEffect(x: stretch.width, y: stretch.height)

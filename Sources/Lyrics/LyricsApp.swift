@@ -5,12 +5,6 @@ import LyricsCore
 enum Main {
     @MainActor
     static func main() {
-        // `--lock-selftest` checks the lock screen calls without locking or showing anything.
-        if CommandLine.arguments.contains("--lock-selftest") {
-            _ = NSApplication.shared
-            print(LockScreen.selfTest(model: AppModel()))
-            exit(0)
-        }
         // `Kopi --update-check` asks GitHub for the newest release, prints it and exits.
         if CommandLine.arguments.contains("--update-check") {
             Task {
@@ -87,7 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .edgeLight: flip("edgeLight", default: true)
         case .lockScreen: flip("lockScreen", default: false)
         case .wordEffects: flip("wordEffects", default: true)
-        case .maps: flip("showMaps", default: true)
+        case .maps:
+            flip("showMaps", default: true)
+            model.chooseTheme()
         case .nextStyle:
             let all = Theme.allCases
             let now = Theme(rawValue: defaults.string(forKey: "theme") ?? "") ?? model.theme
@@ -188,8 +184,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hotKeys.perform = { [weak self] in self?.perform($0) }
         hotKeys.start()
         model.start()
-        // Unpacked before they are first needed, so choosing Map walk does not stall.
-        _ = WalkMaps.shared
         // `--no-window` is for measuring the lyrics alone.
         if !CommandLine.arguments.contains("--no-window") { showControls() }
     }

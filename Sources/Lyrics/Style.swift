@@ -26,6 +26,14 @@ enum LyricFont: String, CaseIterable {
 }
 
 /// The user's look settings, read as the themes draw.
+/// How many pictures a second the lyrics are drawn at. Fewer uses less power.
+enum Pace {
+    @MainActor
+    static var lyrics: Double {
+        UserDefaults.standard.bool(forKey: "savePower") || ProcessInfo.processInfo.isLowPowerModeEnabled ? 20 : 30
+    }
+}
+
 enum Style {
     static let sentBlue = "1482FF", receivedGray = "262629", defaultAccent = "7AA2FF"
     private static var defaults: UserDefaults { .standard }

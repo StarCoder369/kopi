@@ -104,13 +104,14 @@ public struct NetEaseSong: Decodable, Sendable {
             && Self.simplify(name) == Self.simplify(track.title)
             && artists.contains { artist in
                 let other = Self.simplify(artist.name)
-                return !other.isEmpty && (wanted.contains(other) || other.contains(wanted))
+                return !wanted.isEmpty && !other.isEmpty && (wanted.contains(other) || other.contains(wanted))
             }
     }
 
     /// Drops bracketed notes, "- Remastered" style suffixes, accents and punctuation.
     static func simplify(_ text: String) -> String {
-        let base = text
+        // No real title is this long, and the bracket pattern slows down badly on huge input.
+        let base = String(text.prefix(300))
             .replacingOccurrences(of: "[\\(\\[（【].*?[\\)\\]）】]", with: "", options: .regularExpression)
             .replacingOccurrences(of: " - .*$", with: "", options: .regularExpression)
             .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)

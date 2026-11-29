@@ -1,6 +1,6 @@
 // Orbit: the sung word sits inside a turning globe while earlier words circle it.
 import { LEAD, lastStarted } from '../core/timeline.js';
-import { noise, pop } from '../core/effects.js';
+import { pop } from '../core/effects.js';
 import { FONT, hsl } from './common.js';
 
 /** A word with solid sides. */

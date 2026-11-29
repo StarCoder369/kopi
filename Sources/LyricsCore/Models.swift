@@ -47,6 +47,17 @@ public struct LyricLine: Equatable, Sendable, Codable {
     public var start: Double
     public var text: String
     public var words: [Word]
+
+    /// The same line, later by `seconds`; earlier when negative.
+    public func moved(by seconds: Double) -> LyricLine {
+        var line = self
+        line.start += seconds
+        for index in line.words.indices {
+            line.words[index].start += seconds
+            line.words[index].end += seconds
+        }
+        return line
+    }
 }
 
 public enum LyricSource: String, Equatable, Sendable, Codable {
@@ -60,6 +71,11 @@ public enum LyricSource: String, Equatable, Sendable, Codable {
 }
 
 /// What is known about how a song sounds. Every field is optional.
+public extension Double {
+    /// A tempo a real song could have. Anything else from a source is ignored.
+    var isMusicalTempo: Bool { isFinite && self >= 30 && self <= 300 }
+}
+
 public struct SongFeatures: Equatable, Sendable, Codable {
     public var tempo: Double?
     public var energy: Double?

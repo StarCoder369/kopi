@@ -95,11 +95,15 @@ struct ChatThreadView: View {
                     let visible = onStage(timeline)
                     // The song introduces itself before the first line; later silences stay empty.
                     if visible.isEmpty, time < timeline.bubbles.first?.line.start ?? 0 {
-                        songCard.position(x: space.size.width / 2, y: space.size.height / 2)
+                        // It fades out as the first line arrives.
+                        songCard
+                            .opacity(min(1, max(0, ((timeline.bubbles.first?.line.start ?? 0) - time - Pop.lead) / 0.5)))
+                            .position(x: space.size.width / 2, y: space.size.height / 2)
                     }
                     ForEach(visible) { bubble in
                         scatteredBubble(bubble, timeline: timeline,
                                         age: (visible.last?.id ?? bubble.id) - bubble.id, in: space.size)
+                            .opacity(timeline.clearing(at: time + Pop.lead))
                     }
                     if let next = timeline.typing(at: time) {
                         let spot = spot(for: next, in: timeline)
@@ -315,11 +319,11 @@ struct ChatThreadView: View {
                     .modifier(EntryBlur(radius: max(0, 1 - (time - bubble.line.start + Pop.lead) / 0.18) * unit * 0.3 * punch))
                     .opacity(min(1, max(0, (time - bubble.line.start + Pop.lead) / (0.4 - 0.3 * punch))))
                 }
-                .zIndex(timeline.effect(for: bubble, at: time) == nil ? 0 : 1)
+                .opacity(timeline.clearing(at: time + Pop.lead))
                 .modifier(Moving(motion: motion.softened(punch), sent: sent))
                 .padding(.top, startsGroup ? unit * 0.5 : unit * 0.12)
                 // A moving bubble passes over its neighbours.
-                .zIndex(motion == .none ? 0 : 1)
+                .zIndex(motion == .none && timeline.effect(for: bubble, at: time) == nil ? 0 : 1)
             }
             if let next = timeline.typing(at: time) {
                 row(sent: !next.isReply) { typingDots(sent: !next.isReply) }

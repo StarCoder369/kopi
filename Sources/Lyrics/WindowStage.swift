@@ -32,6 +32,7 @@ struct WindowStage: View {
                     Spacer()
                     nowPlaying
                         .opacity(over || showsControls || !model.isPlaying ? 1 : 0)
+                        .allowsHitTesting(over || showsControls || !model.isPlaying)
                         .offset(y: over || showsControls || !model.isPlaying || still ? 0 : 8)
                 }
                 .padding(14)
@@ -86,41 +87,17 @@ struct WindowStage: View {
 
     private var nowPlaying: some View {
         HStack(spacing: 10) {
-            Group {
-                if let cover = model.artwork?.image {
-                    Image(nsImage: cover).resizable()
-                } else {
-                    Color.white.opacity(0.1).overlay(Image(systemName: "music.note").font(.system(size: 12)))
-                }
-            }
-            .frame(width: 34, height: 34)
-            .clipShape(Circle())
+            CoverThumb(image: model.artwork?.image)
             VStack(alignment: .leading, spacing: 1) {
                 Text(model.track?.title ?? "Nothing playing").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Text(model.track?.artist ?? "kopi").font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.7)).lineLimit(1)
             }
             Spacer(minLength: 4)
-            Group {
-                control("backward.fill", "Previous song", .previous)
-                control(model.isPlaying ? "pause.fill" : "play.fill", model.isPlaying ? "Pause" : "Play", .playPause)
-                    .keyboardShortcut(.space, modifiers: [])
-                control("forward.fill", "Next song", .next)
-            }
-            .disabled(model.track == nil || model.isDemo)
-            .opacity(model.track == nil || model.isDemo ? 0.35 : 1)
+            PlayerControls(model: model, spacing: 10, spaceBar: true)
         }
         .padding(.leading, 6).padding(.trailing, 8).frame(height: 46).frame(maxWidth: 420)
         .background(Capsule().fill(Color.black.opacity(0.35)))
         .glass(Capsule())
-    }
-
-    private func control(_ symbol: String, _ name: String, _ command: PlayerCommand) -> some View {
-        Button { model.control(command) } label: {
-            Image(systemName: symbol).font(.system(size: 13)).frame(width: 30, height: 30).contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(name)
-        .help(name)
     }
 }

@@ -67,13 +67,17 @@ final class Updater: ObservableObject {
 
     /// An update never interrupts music or happens behind the lock screen.
     private func installWhenQuiet() {
-        guard installsAutomatically, canReplace, !model.isPlaying, !isLocked(), !model.isBrowsing,
-              !model.isTapping, let release = found else { return }
-        Task { await install(release) }
+        guard installsAutomatically, canReplace, isQuiet, let release = found else { return }
+        Task { await install(release, whenQuiet: true) }
     }
 
+    private var isQuiet: Bool { !model.isPlaying && !isLocked() && !model.isBrowsing && !model.isTapping }
+
     func check() async {
-        if case .installing = state { return }
+        switch state {
+        case .installing, .checking: return
+        default: break
+        }
         state = .checking
         do {
             let release = try await Release.latest()
@@ -102,13 +106,19 @@ final class Updater: ObservableObject {
         Task { await install(release) }
     }
 
-    private func install(_ release: Release) async {
+    private func install(_ release: Release, whenQuiet: Bool = false) async {
         if case .installing = state { return }
         state = .installing(release.version)
         let app = Bundle.main.bundleURL
         do {
             let (download, response) = try await URLSession.shared.download(from: release.diskImage)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Problem("The download failed.") }
+            // Music may have started during the download. An update on its own waits for the next pause.
+            if whenQuiet, !isQuiet {
+                try? FileManager.default.removeItem(at: download)
+                state = .available(release.version)
+                return
+            }
             try await Task.detached(priority: .utility) {
                 try Self.replace(app, from: download, release: release)
             }.value
@@ -160,7 +170,10 @@ final class Updater: ObservableObject {
         // Copied beside the old one first, so a failure leaves the working app in place.
         let staged = app.deletingLastPathComponent().appendingPathComponent(".Kopi-update.app")
         try? files.removeItem(at: staged)
+        // Gone already after a successful swap; removed here after a failed one.
+        defer { try? files.removeItem(at: staged) }
         try run("/usr/bin/ditto", fresh.path, staged.path)
+        try run("/usr/bin/codesign", "--verify", "--strict", staged.path)
         _ = try files.replaceItemAt(app, withItemAt: staged)
     }
 

@@ -109,10 +109,9 @@ public struct TapSession: Sendable {
             }
             // With only the line tapped, spread its words again up to the next line.
             if unit == .lines, tapped[l] != nil {
-                let after = lines[(l + 1)...].first { !$0.words.isEmpty }.flatMap { line -> Double? in
-                    let i = lines.firstIndex(of: line) ?? 0
-                    return tapped[i]?[0] ?? line.start
-                } ?? lines[l].start + 6
+                // By position, not by equality: a repeated line can look exactly like an earlier one.
+                let after = lines.indices.first { $0 > l && !lines[$0].words.isEmpty }
+                    .map { tapped[$0]?[0] ?? lines[$0].start } ?? lines[l].start + 6
                 lines[l].words = LRCParser.words(in: lines[l].text, from: lines[l].start, to: after)
             }
         }

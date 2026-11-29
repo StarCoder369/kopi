@@ -17,6 +17,12 @@ struct SceneInput {
     var effectsOn: Bool { UserDefaults.standard.object(forKey: "wordEffects") as? Bool ?? true }
 
     func font(_ size: Double, _ weight: Font.Weight = .semibold) -> Font { Style.font.font(size, weight) }
+
+    /// The effect to draw on a word sung `age` seconds ago, while it is still playing.
+    func effect(on word: Word, age: Double) -> Effect? {
+        guard effectsOn, let effect = word.effect, age < effect.duration else { return nil }
+        return effect
+    }
 }
 
 /// Three words stacked as through a lens: the one being sung is boxed below, then it swells to the
@@ -63,7 +69,6 @@ struct LensStackView: View {
         let motion = input.effectsOn ? word.effect.map {
             Motion.of($0, elapsed: input.time - word.start).softened(input.punch)
         } ?? .none : .none
-        let playing = input.effectsOn && word.effect.map { input.time - word.start < $0.duration } == true
 
         return HStack(spacing: size * 0.22) {
             Text(word.text)
@@ -79,7 +84,8 @@ struct LensStackView: View {
                     .scaleEffect(0.3 + 0.7 * Bounce.arrival(input.time - word.start + Pop.lead, punch: input.punch))
             }
         }
-        .modifier(EffectLook(effect: playing ? word.effect : nil, elapsed: max(0, input.time - word.start),
+        .modifier(EffectLook(effect: input.effect(on: word, age: input.time - word.start),
+                             elapsed: max(0, input.time - word.start),
                              punch: input.punch, unit: size * 0.5))
         .scaleEffect(motion.scale)
         .rotation3DEffect(.degrees(bend), axis: (x: 1, y: 0, z: 0), perspective: 0.55)

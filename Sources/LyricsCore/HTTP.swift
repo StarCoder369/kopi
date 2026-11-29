@@ -46,7 +46,7 @@ enum DiskCache {
         .appendingPathComponent("local.lyrics.overlay", isDirectory: true)
 
     static func file(_ kind: String, _ track: Track) -> URL {
-        let key = "\(track.artist)|\(track.title)|\(Int(track.duration.rounded()))".lowercased()
+        let key = "\(track.artist)|\(track.title)|\(Int(exactly: track.duration.rounded()) ?? 0)".lowercased()
         // FNV-1a: stable across launches, unlike Hasher.
         let hash = key.utf8.reduce(UInt64(0xcbf29ce484222325)) { ($0 ^ UInt64($1)) &* 0x100000001b3 }
         return directory.appendingPathComponent("\(kind)-\(String(hash, radix: 16)).json")
@@ -58,6 +58,6 @@ enum DiskCache {
 
     static func write<T: Encodable>(_ value: T, to url: URL) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? JSONEncoder().encode(value).write(to: url)
+        try? JSONEncoder().encode(value).write(to: url, options: .atomic)
     }
 }

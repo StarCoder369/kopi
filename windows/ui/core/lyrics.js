@@ -4,6 +4,8 @@ import { parse } from './lrc.js';
 const BASE = 'https://lrclib.net/api/';
 /** A request still unanswered after this long has failed. */
 const PATIENCE = 10_000;
+/** Far longer than any song's lyrics. More than this is not lyrics, and would stall the drawing. */
+const LONGEST = 100_000;
 
 async function ask(path, query, request) {
   const reply = await request(`${BASE}${path}?${new URLSearchParams(query)}`,
@@ -25,7 +27,7 @@ export async function lyricsFor(track, request = fetch) {
     record = found.filter(r => r.syncedLyrics && distance(r) <= 3)
       .sort((a, b) => distance(a) - distance(b))[0] ?? exact;
   }
-  if (record?.syncedLyrics) {
+  if (record?.syncedLyrics && record.syncedLyrics.length <= LONGEST) {
     const lines = parse(record.syncedLyrics, track.duration);
     if (lines.some(line => line.words.length)) return { lines };
   }

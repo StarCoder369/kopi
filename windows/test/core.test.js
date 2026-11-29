@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from '../ui/core/lrc.js';
-import { song, presence, visible } from '../ui/core/timeline.js';
+import { song, presence, visible, clearing, isNote } from '../ui/core/timeline.js';
 import { playbackClock } from '../ui/core/clock.js';
 import { lyricsFor } from '../ui/core/lyrics.js';
 import { player } from '../ui/core/player.js';
@@ -194,4 +194,26 @@ test('a corrected song length is looked up again', async () => {
   music.follow(playing('Kites'));
   assert.deepEqual(lengths, [340, 200]);
   assert.ok(music.state.lyrics);
+});
+
+test('section notes become breaks and every line gets an effect', () => {
+  const track = song(parse('[00:01.00]paper kites\n[00:04.00]( Transition to Part II )\n[00:08.00][Verse 2]\n'
+    + '[00:12.00](paper kites)\n[00:16.00]glass will break', 20));
+  assert.deepEqual(track.bubbles.map(bubble => bubble.text), ['paper kites', '(paper kites)', 'glass will break']);
+  assert.ok(track.bubbles.every(bubble => bubble.words.some(word => word.effect)));
+  assert.deepEqual(track.bubbles[2].words.map(word => word.effect).filter(Boolean), ['shatter']);
+  assert.equal(isNote('(Go marching in)'), false);
+});
+
+test('messages fade before a long pause clears them', () => {
+  assert.equal(clearing(once, 11), 1);
+  const half = clearing(once, 17.2);
+  assert.ok(half > 0 && half < 1);
+});
+
+test('an enormous lyric file is refused rather than drawn', async () => {
+  const huge = `[00:01.00]${'la '.repeat(50_000)}`;
+  const request = async () => ({ ok: true, status: 200, json: async () => ({ syncedLyrics: huge, duration: 10 }) });
+  const answer = await lyricsFor({ title: 'a', artist: 'b', album: '', duration: 10 }, request);
+  assert.equal(answer.lines, undefined);
 });

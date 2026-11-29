@@ -21,17 +21,28 @@ main() {
   local release
   release=$(curl -fsSL -H "Accept: application/vnd.github+json" \
     "https://api.github.com/repos/$repo/releases/latest") || fail "could not reach GitHub. Try again."
-  local url digest
-  url=$(print -r -- "$release" | sed -n 's/.*"browser_download_url": *"\([^"]*\.dmg\)".*/\1/p' | head -1)
-  digest=$(print -r -- "$release" | sed -n 's/.*"digest": *"sha256:\([0-9a-f]*\)".*/\1/p' | head -1)
+  local url="" digest=""
+  # The first disk image and its own checksum, read as JSON with the tool macOS includes.
+  field() { print -r -- "$release" | plutil -extract "assets.$1.$2" raw -o - - 2>/dev/null }
+  local i=0 name
+  while name=$(field $i name); do
+    if [[ $name == *.dmg ]]; then
+      url=$(field $i browser_download_url) || url=""
+      digest=$(field $i digest) || digest=""
+      break
+    fi
+    (( i += 1 ))
+  done
   [[ $url == https://github.com/$repo/releases/download/* ]] || fail "the newest release has no disk image."
+  digest=${digest#sha256:}
+  [[ ${#digest} == 64 && $digest != *[^0-9a-f]* ]] || fail "the newest release has no checksum to verify."
 
   local dest=${KOPI_DEST:-/Applications}
   [[ -n ${KOPI_DEST:-} || -w $dest ]] || dest="$HOME/Applications"
 
   if [[ -n ${KOPI_DRY_RUN:-} ]]; then
     print "would download: $url"
-    print "checksum:       ${digest:-not published}"
+    print "checksum:       $digest"
     print "would install:  $dest/Kopi.app"
     return 0
   fi
@@ -41,9 +52,7 @@ main() {
 
   print "Downloading ${url:t}"
   curl -fL --progress-bar -o "$work/Kopi.dmg" "$url" || fail "the download failed."
-  if [[ -n $digest ]]; then
-    [[ $(shasum -a 256 "$work/Kopi.dmg" | cut -d' ' -f1) == $digest ]] || fail "the download does not match its checksum."
-  fi
+  [[ $(shasum -a 256 "$work/Kopi.dmg" | cut -d' ' -f1) == $digest ]] || fail "the download does not match its checksum."
   hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/volume" "$work/Kopi.dmg" || fail "could not open the disk image."
   codesign --verify --strict "$work/volume/Kopi.app" || fail "the app in the disk image is damaged."
 

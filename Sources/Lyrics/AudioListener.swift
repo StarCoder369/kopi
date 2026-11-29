@@ -19,6 +19,8 @@ final class AudioListener: @unchecked Sendable {
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var proc: AudioDeviceIOProcID?
     private var listeningTo: [AudioObjectID] = []
+    private var asked: String?
+    private var looked = Date.distantPast
     private let queue = DispatchQueue(label: "lyrics.audio", qos: .userInteractive)
 
     /// 1 on a heard beat, fading. Nil when no beat was heard lately, so tempo can take over.
@@ -55,6 +57,10 @@ final class AudioListener: @unchecked Sendable {
     /// Follows the player with this bundle ID. Safe to call repeatedly; nil stops listening.
     @MainActor
     func follow(_ bundleID: String?) {
+        // Listing every audio process is not free, so the same request is looked up every 5 s.
+        if bundleID == asked, Date().timeIntervalSince(looked) < 5 { return }
+        asked = bundleID
+        looked = Date()
         let processes = bundleID.map(Self.audioProcesses) ?? []
         guard processes != listeningTo else { return }
         stop()
@@ -98,6 +104,11 @@ final class AudioListener: @unchecked Sendable {
         status = AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &device)
         guard status == noErr else { return "device \(status)" }
 
+        // Sound arrives in larger pieces, so the app wakes less often. About 20 ms, too short to see.
+        var frames = UInt32(1024)
+        var size = Self.address(kAudioDevicePropertyBufferFrameSize)
+        AudioObjectSetPropertyData(device, &size, 0, nil, UInt32(MemoryLayout<UInt32>.size), &frames)
+
         status = AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { [weak self] _, input, _, _, _ in
             self?.hear(input)
         }
@@ -121,6 +132,8 @@ final class AudioListener: @unchecked Sendable {
         listeningTo = []
         lock.lock()
         intervals = []
+        lastBeat = .distantPast
+        voiceOnsets = []
         lock.unlock()
     }
 

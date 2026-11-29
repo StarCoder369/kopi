@@ -80,6 +80,11 @@ public enum Flight {
     /// A phrase this long moves on as soon as it has been held long enough.
     static let most = 4
 
+    /// The words in one phrase, in order.
+    public static func members(of stop: Int, in words: [(stop: Int, line: Int)]) -> [Int] {
+        words.indices.filter { words[$0].stop == stop }
+    }
+
     /// Which phrase and which line of it each word takes, and when each phrase begins.
     public static func stops(_ starts: [Double]) -> (words: [(stop: Int, line: Int)], times: [Double]) {
         var words: [(stop: Int, line: Int)] = [], times: [Double] = []

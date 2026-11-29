@@ -21,8 +21,6 @@ if (app) {
   music = player((name, args) => app.core.invoke(name, args));
   await app.event.listen('settings', () => { settings = read(); });
   await app.event.listen('browsing', ({ payload }) => { browsing = payload === true; });
-  // The app window may have come to the front before this window was listening.
-  app.core.invoke('app_in_front').then(front => { browsing = front === true; }).catch(() => {});
   // The tray menu and the keyboard shortcuts act through this window, which is always running.
   await app.event.listen('action', ({ payload }) => {
     const ids = [...STYLES, AUTOMATIC].map(style => style.id);
@@ -54,27 +52,47 @@ loadFonts();
 
 /** Milliseconds between looks when nothing on screen is moving. */
 const REST = 200;
-let drawn = false;
+/** Milliseconds between pictures while music plays: 30 a second, as on the Mac. */
+const BEAT = 1000 / 30;
+/** Milliseconds the last picture takes to fade away. */
+const LEAVING = 800;
+let drawn = false, leftAt = 0;
 
-function frame() {
+/** Draws the next picture on the first screen refresh after BEAT has nearly passed. */
+function paced(since) {
+  requestAnimationFrame(now => (now - since < BEAT - 4 ? paced(since) : frame(now)));
+}
+
+function frame(now = performance.now()) {
+  // A picture that fails to draw must not stop the ones after it.
+  try { draw(); } catch (error) { console.error(error); canvas.style.opacity = 0; }
+  // Full speed only while the music plays; otherwise kopi leaves the computer alone.
+  if (showing && music.state.playing) paced(now);
+  else setTimeout(frame, REST);
+}
+
+let showing = false;
+
+function draw() {
   const { state } = music;
   // A status message goes away after a few seconds, so nothing sits on the desktop.
   const message = settings.shown && !browsing && music.sinceMessage() < 6 ? state.message : '';
   if (status.textContent !== message) status.textContent = message;
   const quiet = !state.playing && settings.hideWhenQuiet;
-  const showing = Boolean(settings.shown && !browsing && state.lyrics && state.track && !quiet);
-  // One last frame after the lyrics go, to clear them.
-  if (showing || drawn) {
+  showing = Boolean(settings.shown && !browsing && state.lyrics && state.track && !quiet);
+  // The lyrics come back quickly and leave gently: the last picture stays while it fades.
+  canvas.style.transition = showing ? 'opacity .25s ease-out' : browsing ? 'none' : `opacity ${LEAVING}ms ease-out`;
+  canvas.style.opacity = showing ? 1 : 0;
+  if (showing) {
     const { context, width, height } = prepare(canvas);
-    if (showing) {
-      drawStage(context, { lyrics: state.lyrics, time: state.position() + offsetFor(keyOf(state.track)),
-                           width, height, hue: state.hue, settings, onDesktop: !query.has('full'),
-                           card: { track: state.track, cover: state.cover } });
-    }
+    drawStage(context, { lyrics: state.lyrics, time: state.position() + offsetFor(keyOf(state.track)),
+                         width, height, hue: state.hue, settings, onDesktop: !query.has('full'),
+                         card: { track: state.track, cover: state.cover } });
+    drawn = true;
+    leftAt = 0;
+  } else if (drawn) {
+    leftAt ||= performance.now();
+    if (browsing || performance.now() - leftAt > LEAVING) { prepare(canvas); drawn = false; }
   }
-  drawn = showing;
-  // Full speed only while the music plays; otherwise kopi leaves the computer alone.
-  if (showing && state.playing) requestAnimationFrame(frame);
-  else setTimeout(frame, REST);
 }
 frame();

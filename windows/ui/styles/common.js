@@ -30,13 +30,14 @@ export const quart = t => 1 - (1 - clamp(t)) ** 4;
 
 export const hsl = (h, s, l, a = 1) => `hsla(${Math.round(h)}, ${s}%, ${l}%, ${a})`;
 
-/** Draws a word with its effect playing around it. `draw` paints the word centred on (0, 0). */
-export function withEffect(c, word, age, unit, punch, draw) {
+/** Draws a word with its effect playing around it. `draw` paints the word centred on (0, 0).
+ *  `carried` is set when something else, such as a bubble, already makes the effect's movement. */
+export function withEffect(c, word, age, unit, punch, draw, carried = false) {
   const effect = word.effect;
   const length = effectLength(effect);
   if (!effect || age < 0 || age >= length) { draw(); return; }
   const p = age / length, strength = 0.35 + 0.65 * punch;
-  const moved = motion(effect, age);
+  const moved = carried ? { x: 0, y: 0, scale: 1 } : motion(effect, age);
   c.save();
   c.translate(moved.x * unit / 40, moved.y * unit / 40);
   c.scale(1 + (moved.scale - 1) * (0.3 + 0.7 * punch), 1 + (moved.scale - 1) * (0.3 + 0.7 * punch));

@@ -137,7 +137,7 @@ public final class TTMLParser: NSObject, XMLParserDelegate {
         guard let text else { return nil }
         var total = 0.0
         for part in text.replacingOccurrences(of: "s", with: "").split(separator: ":") {
-            guard let value = Double(part) else { return nil }
+            guard let value = Double(part), value.isFinite else { return nil }
             total = total * 60 + value
         }
         return total

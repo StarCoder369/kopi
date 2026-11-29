@@ -6,42 +6,41 @@ struct StyleInfo: Identifiable {
     var theme: Theme?
     var id: String { theme?.rawValue ?? "" }
     var name: String
-    var family: String
     var blurb: String
     var colors: [Color]
 
     static let all: [StyleInfo] = [
-        StyleInfo(theme: .messages, name: "Messages", family: "Phone screens",
+        StyleInfo(theme: .messages, name: "Messages",
                   blurb: "The song as a conversation, with map cards for lines about places.",
                   colors: [Color(red: 0.012, green: 0.035, blue: 0.09), Color(red: 0.09, green: 0.28, blue: 0.62), Color(red: 0.55, green: 0.76, blue: 1.0)]),
-        StyleInfo(theme: .river, name: "Lotus river", family: "Painted scenes",
+        StyleInfo(theme: .river, name: "Lotus river",
                   blurb: "Words surface on lotus leaves along a painted river, with a small frog hopping after them.",
                   colors: [Color(red: 0.03, green: 0.09, blue: 0.08), Color(red: 0.25, green: 0.43, blue: 0.4), Color(red: 0.86, green: 0.8, blue: 0.6)]),
-        StyleInfo(theme: .constellation, name: "Constellation", family: "Drawn scenes",
+        StyleInfo(theme: .constellation, name: "Constellation",
                   blurb: "Every word becomes a star, joined as the line is sung.",
                   colors: [Color(red: 0.006, green: 0.01, blue: 0.04), Color(red: 0.13, green: 0.13, blue: 0.45), Color(red: 0.55, green: 0.5, blue: 0.95)]),
-        StyleInfo(theme: .flight, name: "Fly-through", family: "In 3D",
+        StyleInfo(theme: .flight, name: "Fly-through",
                   blurb: "The camera flies through solid lettering while shapes tumble past.",
                   colors: [Color(red: 0.012, green: 0.01, blue: 0.045), Color(red: 0.17, green: 0.12, blue: 0.5), Color(red: 0.5, green: 0.85, blue: 1)]),
-        StyleInfo(theme: .orbit, name: "Orbit", family: "In 3D",
+        StyleInfo(theme: .orbit, name: "Orbit",
                   blurb: "The word sits inside a turning globe while earlier words circle it.",
                   colors: [Color(red: 0.006, green: 0.028, blue: 0.04), Color(red: 0.04, green: 0.28, blue: 0.34), Color(red: 0.55, green: 0.95, blue: 0.9)]),
-        StyleInfo(theme: .cut, name: "Cut sheet", family: "Moving type",
+        StyleInfo(theme: .cut, name: "Cut sheet",
                   blurb: "Blocks of color slam in, one for every word, and each new phrase wipes the last away.",
                   colors: [Color(red: 0.07, green: 0.02, blue: 0.03), Color(red: 0.85, green: 0.2, blue: 0.16), Color(red: 0.97, green: 0.93, blue: 0.9)]),
-        StyleInfo(theme: .rings, name: "Ring around", family: "Moving type",
+        StyleInfo(theme: .rings, name: "Ring around",
                   blurb: "Rings of lettering turn to bring each word to the top as it is sung.",
                   colors: [Color(red: 0.025, green: 0.012, blue: 0.06), Color(red: 0.23, green: 0.12, blue: 0.46), Color(red: 1.0, green: 0.74, blue: 0.4)]),
-        StyleInfo(theme: .lens, name: "Lens stack", family: "Moving type",
+        StyleInfo(theme: .lens, name: "Lens stack",
                   blurb: "Three words bulging through a lens, with icons beside them.",
                   colors: [Color(red: 0.02, green: 0.008, blue: 0.012), Color(red: 0.28, green: 0.07, blue: 0.14), Color(red: 0.85, green: 0.45, blue: 0.55)]),
-        StyleInfo(theme: .wall, name: "Word wall", family: "Moving type",
+        StyleInfo(theme: .wall, name: "Word wall",
                   blurb: "Words land one by one on a wall that drifts in 3D.",
                   colors: [Color(red: 0.012, green: 0.03, blue: 0.06), Color(red: 0.07, green: 0.25, blue: 0.4), Color(red: 0.95, green: 0.65, blue: 0.4)]),
-        StyleInfo(theme: .walk, name: "Map walk", family: "Phone screens",
+        StyleInfo(theme: .walk, name: "Map walk",
                   blurb: "A walk north through real streets, one stride for every line.",
                   colors: [Color(red: 0.02, green: 0.035, blue: 0.065), Color(red: 0.14, green: 0.24, blue: 0.35), Color(red: 0.9, green: 0.75, blue: 0.5)]),
-        StyleInfo(theme: nil, name: "Automatic", family: "Picks for you",
+        StyleInfo(theme: nil, name: "Automatic",
                   blurb: "Chooses a style from each song's words, energy and pace.",
                   colors: [Color(red: 0.008, green: 0.055, blue: 0.05), Color(red: 0.05, green: 0.4, blue: 0.3), Color(red: 0.75, green: 0.92, blue: 0.5)]),
     ]
@@ -70,6 +69,9 @@ struct StylePreview: View {
 
     @Environment(\.accessibilityReduceMotion) private var still
 
+    // Read once: previews redraw many times a second.
+    private static let practice = (timeline: ChatTimeline(lines: Demo.lines), words: WordTrack(lines: Demo.lines))
+
     var body: some View {
         let flag = { (key: String) in UserDefaults.standard.object(forKey: key) as? Bool ?? true }
         let accent = Style.matchSong ? SongStyle.accent(live?.track ?? Demo.track)
@@ -77,17 +79,17 @@ struct StylePreview: View {
         switch theme {
         case .messages:
             ChatThreadView(track: live?.track ?? Demo.track, features: Demo.features,
-                           phase: .ready(live?.timeline ?? ChatTimeline(lines: Demo.lines)), time: time, overlay: true,
+                           phase: .ready(live?.timeline ?? Self.practice.timeline), time: time, overlay: true,
                            wordByWord: flag("wordByWord"), maps: maps, showMaps: flag("showMaps") && !still,
                            textSize: 17 * scale, lift: lift, fades: false, edge: .center,
                            wordEffects: flag("wordEffects") && !still, cameraMotion: flag("cameraMotion") && !still,
                            punch: still ? 0 : live?.punch ?? 0.7, playful: playful)
                 .environment(\.colorScheme, .dark)
         default:
-            ThemeScene(theme: theme, words: live?.words ?? WordTrack(lines: Demo.lines),
-                       timeline: live?.timeline ?? ChatTimeline(lines: Demo.lines),
-                       track: live?.track ?? Demo.track, accent: accent, tempo: live?.tempo ?? 100, time: time,
-                       punch: live?.punch ?? 0.75, maps: maps)
+            ThemeScene(theme: theme, words: live?.words ?? Self.practice.words,
+                       timeline: live?.timeline ?? Self.practice.timeline,
+                       accent: accent, tempo: live?.tempo ?? 100, time: time,
+                       punch: live?.punch ?? 0.75)
         }
     }
 }
@@ -176,7 +178,9 @@ struct GalleryView: View {
         .background {
             Group {
                 Button("Previous style") { step(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
+                    .disabled(page != .styles)
                 Button("Next style") { step(1) }.keyboardShortcut(.rightArrow, modifiers: [])
+                    .disabled(page != .styles)
                 // Space plays and pauses, as in a music app.
                 Button("Play or pause") { model.control(.playPause) }
                     .keyboardShortcut(.space, modifiers: [])
@@ -221,7 +225,9 @@ struct GalleryView: View {
             if coverWallpaper, let cover = model.artwork?.image {
                 CoverWallpaper(cover: cover, time: 0)
             }
-            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: model.windowUnseen)) { context in
+            // Rests while another window is in front, when the real lyrics are drawing.
+            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: model.windowUnseen || model.isAsleep
+                                    || (AppDelegate.current != nil && !model.isBrowsing))) { context in
                 let elapsed = context.date.timeIntervalSince(opened)
                 // Automatic shows each style in turn.
                 let theme = info.theme ?? Theme.allCases[Int(elapsed / 6) % Theme.allCases.count]
@@ -331,42 +337,19 @@ struct GalleryView: View {
 
     private var nowPlaying: some View {
         HStack(spacing: 10) {
-            Group {
-                if let cover = model.artwork?.image {
-                    Image(nsImage: cover).resizable()
-                } else {
-                    Color.white.opacity(0.08).overlay(Image(systemName: "music.note").font(.system(size: 12)))
-                }
-            }
-            .frame(width: 34, height: 34)
-            .clipShape(Circle())
+            CoverThumb(image: model.artwork?.image)
             VStack(alignment: .leading, spacing: 1) {
                 Text(model.track?.title ?? "Nothing playing").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Text(model.track?.artist ?? "Play a song to begin")
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
             }
             .frame(width: 170, alignment: .leading)
-            HStack(spacing: 0) {
-                control("backward.fill", "Previous song", .previous)
-                control(model.isPlaying ? "pause.fill" : "play.fill", model.isPlaying ? "Pause" : "Play", .playPause)
-                control("forward.fill", "Next song", .next)
-            }
-            .disabled(model.track == nil || model.isDemo)
-            .opacity(model.track == nil || model.isDemo ? 0.35 : 1)
+            PlayerControls(model: model)
             PlayerDots(model: model)
             activeButton
         }
         .padding(.leading, 6).padding(.trailing, 6).frame(height: 46)
         .glass(Capsule())
-    }
-
-    private func control(_ symbol: String, _ name: String, _ command: PlayerCommand) -> some View {
-        Button { model.control(command) } label: {
-            Image(systemName: symbol).font(.system(size: 13)).frame(width: 30, height: 30).contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(name)
-        .help(name)
     }
 
     /// Turns the lyrics on and off.

@@ -65,7 +65,7 @@ export function pop(age, punch = 1) {
 export function bounce(age, punch = 1) {
   const p = Math.max(0, Math.min(1, age / 0.7));
   const glide = 1 - (1 - p) ** 3;
-  const spring = age <= 0 ? 0 : age >= 1 ? 1 : 1 - Math.exp(-6 * age) * Math.cos(13 * age);
+  const spring = age <= 0 ? 0 : age >= 1 ? 1 : 1 - Math.exp(-9 * age) * Math.cos(13 * age);
   return glide + (spring - glide) * Math.max(0, Math.min(1, punch));
 }
 

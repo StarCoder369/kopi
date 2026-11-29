@@ -26,12 +26,23 @@ public struct LyricsStore: Sendable {
     }
 
     /// Throws only when no word source has the song and LRCLIB could not be reached.
-    public func lyrics(for track: Track, useTapped: Bool = false) async throws -> LyricsResult {
+    /// `early` receives LRCLIB's line timing if it arrives while the word sources are still being asked,
+    /// so there is something to show. It is never called after this returns.
+    public func lyrics(for track: Track, useTapped: Bool = false,
+                       early: (@MainActor @Sendable ([LyricLine], LyricSource) -> Void)? = nil) async throws -> LyricsResult {
         // The user's own timing beats every source.
         if useTapped, let own = TimingStore().lines(for: track) { return .synced(own, .tapped) }
         // Both are asked at once, so a song without word timing is not waited on twice.
-        async let fallback = attempt { try await fromLRCLIB(track) }
+        let wordsAnswered = Flag()
+        async let fallback = attempt {
+            let answer = try await fromLRCLIB(track)
+            if let early, case .synced(let lines, let source) = answer, !wordsAnswered.isSet {
+                await early(lines, source)
+            }
+            return answer
+        }
         let words = await WordSources().answer(for: track)
+        wordsAnswered.set()
         if let found = words.timed { return .synced(found.lines, found.source) }
 
         var lrclib = LyricsResult.notFound
@@ -85,7 +96,7 @@ public struct LyricsStore: Sendable {
     private func fetch(_ track: Track) async throws -> Record? {
         let names = ["track_name": track.title, "artist_name": track.artist]
         let full = names.merging(["album_name": track.album,
-                                  "duration": String(Int(track.duration.rounded()))]) { a, _ in a }
+                                  "duration": String(Int(exactly: track.duration.rounded()) ?? 0)]) { a, _ in a }
         let exact: Record? = try await HTTP.get("https://lrclib.net/api/get", full)
         if let exact, exact.syncedLyrics != nil { return exact }
 
@@ -99,3 +110,11 @@ public struct LyricsStore: Sendable {
     }
 }
 
+
+/// Set once, read from another task.
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
+}

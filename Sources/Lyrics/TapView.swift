@@ -26,6 +26,8 @@ struct TapView: View {
         .preferredColorScheme(.dark)
         .onAppear(perform: begin)
         .onChange(of: unit) { begin() }
+        // Lyrics that arrive after the window opened start a session, as long as nothing is tapped.
+        .onChange(of: model.phase) { if (session?.done ?? 0) == 0 { begin() } }
         // A new song ends this one's session without saving.
         .onChange(of: model.track?.id) { close() }
     }

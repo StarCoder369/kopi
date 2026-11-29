@@ -30,14 +30,13 @@ struct RingAroundView: View {
 
     private func center(_ word: Word, age: Double, inner: Double) -> some View {
         let arrive = Self.ease(age / 0.24)
-        let playing = input.effectsOn && word.effect.map { age < $0.duration } == true
         return Text(word.text)
             .font(input.font(inner * 0.62, .black))
             .foregroundStyle(.white)
             .lineLimit(1)
             .minimumScaleFactor(0.2)
             .frame(width: inner * 1.55)
-            .modifier(EffectLook(effect: playing ? word.effect : nil, elapsed: age, punch: input.punch,
+            .modifier(EffectLook(effect: input.effect(on: word, age: age), elapsed: age, punch: input.punch,
                                  unit: inner * 0.2))
             .scaleEffect(0.86 + 0.14 * arrive + 0.03 * input.beat * input.punch)
             .opacity(min(1, age / 0.1))
@@ -91,13 +90,8 @@ struct RingAroundView: View {
                       radius: Double, width: Double, strength: Double, shade: Double, in outer: GraphicsContext) {
         var context = outer
         context.opacity *= max(0, strength)
-        guard let first = stops.words.firstIndex(where: { $0.stop == stop }) else { return }
-        var members: [Int] = []
-        var index = first
-        while index < stops.words.count, stops.words[index].stop == stop {
-            members.append(index)
-            index += 1
-        }
+        let members = Flight.members(of: stop, in: stops.words)
+        guard let first = members.first else { return }
         let circle = Path(ellipseIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2))
         // Bands alternate between dark and tinted, each with a fine edge.
         context.stroke(circle, with: .color(stop.isMultiple(of: 2) ? Color.black.opacity(0.62)

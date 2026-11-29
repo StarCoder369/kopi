@@ -82,6 +82,8 @@ public struct ChatTimeline: Equatable, Sendable {
 
     /// The thread clears this long after a line, when nothing follows soon.
     static let lingering = 5.0
+    /// And takes this long to fade away.
+    static let vanishing = 1.4
     /// A silence at least this long ends the conversation: earlier bubbles do not come back.
     static let longGap = 8.0
 
@@ -92,7 +94,7 @@ public struct ChatTimeline: Equatable, Sendable {
 
     /// A blank stretch begins to fade this long after a line, and takes this long to go.
     static let fadeAfter = 4.0
-    static let fading = 0.8
+    static let fading = 1.6
 
     /// How much of a style shows: 1 around singing, 0 through a long blank pause, before the first
     /// line and after the last.
@@ -106,7 +108,22 @@ public struct ChatTimeline: Equatable, Sendable {
         // A note really held is still singing, up to a limit.
         let end = line.words.last.map { min($0.end, $0.start + LRCParser.longestHold) } ?? line.start
         guard next - end >= Self.longGap else { return 1 }
-        return max(arriving, min(1, max(0, 1 - (time - end - Self.fadeAfter) / Self.fading)))
+        return max(arriving, soft(1 - (time - end - Self.fadeAfter) / Self.fading))
+    }
+
+    /// Eases into and out of a fade, so nothing starts or stops abruptly.
+    private func soft(_ value: Double) -> Double {
+        let t = max(0, min(1, value))
+        return t * t * (3 - 2 * t)
+    }
+
+    /// How solid the bubbles are: they fade away before a long silence empties the screen.
+    public func clearing(at time: Double) -> Double {
+        let count = bubbles.prefix { $0.line.start <= time }.count
+        guard count > 0 else { return 1 }
+        let sung = end(of: bubbles[count - 1].line)
+        let next = count < bubbles.count ? bubbles[count].line.start : .infinity
+        return next - sung >= Self.longGap ? soft(1 - (time - sung - Self.lingering) / Self.vanishing) : 1
     }
 
     /// The newest bubbles already being sung, oldest first.
@@ -116,7 +133,7 @@ public struct ChatTimeline: Equatable, Sendable {
         let quiet = time - end(of: bubbles[count - 1].line)
         let next = count < bubbles.count ? bubbles[count].line.start : .infinity
         // Empty through a long silence, until the typing dots announce the next line.
-        if quiet > Self.lingering, next - end(of: bubbles[count - 1].line) >= Self.longGap { return [] }
+        if quiet > Self.lingering + Self.vanishing, next - end(of: bubbles[count - 1].line) >= Self.longGap { return [] }
         var first = count - 1
         while first > 0, count - first < limit,
               bubbles[first].line.start - end(of: bubbles[first - 1].line) < Self.longGap { first -= 1 }

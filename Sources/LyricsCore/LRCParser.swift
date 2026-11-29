@@ -14,7 +14,7 @@ public enum LRCParser {
                 if let time = seconds(from: tag) {
                     times.append(time)
                 } else if tag.lowercased().hasPrefix("offset:"),
-                          let ms = Double(tag.dropFirst(7).trimmingCharacters(in: .whitespaces)) {
+                          let ms = Double(tag.dropFirst(7).trimmingCharacters(in: .whitespaces)), ms.isFinite {
                     offset = ms / 1000
                 }
                 rest = rest[rest.index(after: close)...]
@@ -42,7 +42,8 @@ public enum LRCParser {
 
     static func seconds(from tag: Substring) -> Double? {
         let parts = tag.split(separator: ":")
-        guard parts.count == 2, let minutes = Int(parts[0]), let secs = Double(parts[1]) else { return nil }
+        guard parts.count == 2, let minutes = Int(parts[0]), let secs = Double(parts[1]),
+              secs.isFinite else { return nil }
         return Double(minutes) * 60 + secs
     }
 
@@ -87,18 +88,6 @@ public enum LRCParser {
             inVowel = vowel
         }
         return max(1, count + wide)
-    }
-}
-
-public extension Array where Element == LyricLine {
-    /// Index of the line being sung at `time`, or nil before the first line.
-    func activeIndex(at time: Double) -> Int? {
-        var low = 0, high = count
-        while low < high {
-            let mid = (low + high) / 2
-            if self[mid].start <= time { low = mid + 1 } else { high = mid }
-        }
-        return low > 0 ? low - 1 : nil
     }
 }
 
