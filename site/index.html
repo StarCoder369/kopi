@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>kopi: lyrics across your Mac's screen</title>
+<meta name="description" content="A free Mac menu bar app that shows synced, animated lyrics for Spotify and Apple Music on your desktop and lock screen.">
+<link rel="icon" href="icon.png">
+<link rel="preload" as="image" href="media/messages.jpg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="#top"><img src="icon.png" alt="" width="28" height="28">kopi</a>
+  <nav aria-label="Site">
+    <a href="https://github.com/amnotpopichu/kopi">GitHub</a>
+    <a class="pill" href="#install">Get kopi</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="hero" aria-labelledby="title">
+    <h1 id="title">kopi</h1>
+    <p class="sung" data-sing="Your music, written across your screen."></p>
+    <div class="actions">
+      <a class="button solid download" href="https://github.com/amnotpopichu/kopi/releases/latest">Download for Mac</a>
+      <a class="button" href="#songs">Scroll to play</a>
+    </div>
+    <p class="small need">Free. macOS 14.2 or later, Apple silicon.</p>
+  </section>
+
+  <section class="listen" aria-labelledby="listen-title">
+    <h2 id="listen-title">Put a song on.</h2>
+    <!-- Spotify's own player. Nothing is requested from Spotify until the button is pressed. -->
+    <div class="deck" id="deck" data-track="5AL46kwqlBX7qWP3qUppJe">
+      <button type="button" class="button" id="load-song">Play PRIDE. by Kendrick Lamar</button>
+    </div>
+    <p class="small">Loads Spotify's player, with Spotify's own privacy terms. Explicit. A preview unless you are signed in to Spotify.</p>
+  </section>
+
+  <!-- Scrolling through this section moves through the clips, as if the page were the playhead. -->
+  <section class="player" id="songs" aria-label="The styles">
+    <div class="sticky">
+      <div class="screen">
+        <video muted playsinline preload="none" poster="media/messages.jpg" data-src="media/messages.mp4" data-name="Messages"></video>
+        <video muted playsinline preload="none" poster="media/cover.jpg" data-src="media/cover.mp4" data-name="Cover art"></video>
+        <video muted playsinline preload="none" poster="media/fly.jpg" data-src="media/fly.mp4" data-name="Fly-through"></video>
+        <video muted playsinline preload="none" poster="media/constellation.jpg" data-src="media/constellation.mp4" data-name="Constellation"></video>
+        <video muted playsinline preload="none" poster="media/wall.jpg" data-src="media/wall.mp4" data-name="Word wall"></video>
+      </div>
+      <div class="captions">
+        <article data-tint="#2f86ff"><h2>Messages</h2><p>The song arrives as a conversation, one word at a time.</p></article>
+        <article data-tint="#ff8a6b"><h2>Cover art</h2><p>Turn it on and the album becomes your wallpaper, under any style.</p></article>
+        <article data-tint="#6d8bff"><h2>Fly-through</h2><p>Words drop and slide through space, and the camera goes after them.</p></article>
+        <article data-tint="#a99bff"><h2>Constellation</h2><p>Each word is a star, joined as the line is sung.</p></article>
+        <article data-tint="#ffc478"><h2>Word wall</h2><p>Words land one by one on a wall that drifts.</p></article>
+      </div>
+      <ol class="songbar" aria-label="Jump to a style"></ol>
+    </div>
+  </section>
+
+  <section class="facts" aria-label="What kopi does">
+    <article><h3>Follows your player</h3><p>Spotify or Apple Music. Press play and kopi finds the song's timed lyrics.</p></article>
+    <article><h3>Stays out of the way</h3><p>Clicks pass through the words. They leave when the music stops.</p></article>
+    <article><h3>On your lock screen</h3><p>Per display. It relies on a private macOS feature that an update could break.</p></article>
+    <article><h3>Your keys</h3><p>Set shortcuts to hide lyrics, change style or light the edges.</p></article>
+    <article><h3>Moves with the song</h3><p>Tempo and the player's own audio decide how lively it gets.</p></article>
+    <article><h3>Open source</h3><p>Every line is on GitHub, under the Mozilla Public License.</p></article>
+  </section>
+
+  <section class="install" id="install" aria-labelledby="install-title">
+    <h2 id="install-title">Press play.</h2>
+    <div class="actions"><a class="button solid download" href="https://github.com/amnotpopichu/kopi/releases/latest">Download for Mac</a></div>
+    <p class="small need">Free. macOS 14.2 or later, Apple silicon.</p>
+    <p class="or" id="cli-label">Or install from Terminal</p>
+    <div class="command">
+      <code id="command">curl -fsSL https://raw.githubusercontent.com/amnotpopichu/kopi/main/site/install.sh | zsh</code>
+      <button type="button" id="copy" aria-describedby="cli-label">Copy</button>
+    </div>
+  </section>
+
+  <section class="plain" aria-labelledby="before">
+    <h2 id="before">Before you install</h2>
+    <dl>
+      <dt>Opening it the first time</dt>
+      <dd>kopi is not notarized by Apple. If you download the disk image, open kopi once, then choose Open Anyway under System Settings, Privacy &amp; Security. The Terminal install skips that warning, so only use it if you trust the code.</dd>
+      <dt>Permissions</dt>
+      <dd>macOS asks to let kopi read your music player, and to listen to the player's audio so the motion can follow the beat. You can turn listening off.</dd>
+      <dt>What leaves your Mac</dt>
+      <dd>To find lyrics and tempo, kopi sends the song's title, artist or player ID to lyric and music data services. Cover art comes from your player or Spotify, and map styles ask Apple Maps for pictures. There is no account and no analytics.</dd>
+    </dl>
+    <p class="small">The clips on this page show practice lines and made-up artwork; they are not synced to the song above. Not affiliated with Apple, Spotify or the artist.</p>
+  </section>
+</main>
+
+<footer>
+  <p>kopi is open source under the <a href="https://github.com/amnotpopichu/kopi/blob/main/LICENSE">Mozilla Public License 2.0</a> (MPL 2.0).</p>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>

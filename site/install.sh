@@ -1,0 +1,62 @@
+#!/bin/zsh
+# Installs the newest kopi release into Applications.
+#   curl -fsSL https://raw.githubusercontent.com/amnotpopichu/kopi/main/site/install.sh | zsh
+# Set KOPI_DRY_RUN=1 to see what it would download, or KOPI_DEST to install somewhere else.
+#
+# kopi is not notarized by Apple. Files fetched this way are not marked as downloaded, so macOS
+# shows no warning before first opening it. Only run this if you trust the code.
+
+main() {
+  set -euo pipefail
+  local repo="amnotpopichu/kopi"
+
+  fail() { print -u2 "kopi: $1"; exit 1 }
+
+  [[ $(uname -s) == Darwin ]] || fail "kopi runs on macOS only."
+  [[ $(sysctl -n hw.optional.arm64 2>/dev/null) == 1 ]] || fail "kopi needs a Mac with Apple silicon."
+  local os=$(sw_vers -productVersion)
+  local major=${os%%.*} minor=${${os#*.}%%.*}
+  (( major > 14 || (major == 14 && minor >= 2) )) || fail "kopi needs macOS 14.2 or later; this is $os."
+
+  local release
+  release=$(curl -fsSL -H "Accept: application/vnd.github+json" \
+    "https://api.github.com/repos/$repo/releases/latest") || fail "could not reach GitHub. Try again."
+  local url digest
+  url=$(print -r -- "$release" | sed -n 's/.*"browser_download_url": *"\([^"]*\.dmg\)".*/\1/p' | head -1)
+  digest=$(print -r -- "$release" | sed -n 's/.*"digest": *"sha256:\([0-9a-f]*\)".*/\1/p' | head -1)
+  [[ $url == https://github.com/$repo/releases/download/* ]] || fail "the newest release has no disk image."
+
+  local dest=${KOPI_DEST:-/Applications}
+  [[ -n ${KOPI_DEST:-} || -w $dest ]] || dest="$HOME/Applications"
+
+  if [[ -n ${KOPI_DRY_RUN:-} ]]; then
+    print "would download: $url"
+    print "checksum:       ${digest:-not published}"
+    print "would install:  $dest/Kopi.app"
+    return 0
+  fi
+
+  work=$(mktemp -d "${TMPDIR:-/tmp}/kopi.XXXXXX")
+  trap 'hdiutil detach -quiet "$work/volume" 2>/dev/null || true; rm -rf "$work"' EXIT
+
+  print "Downloading ${url:t}"
+  curl -fL --progress-bar -o "$work/Kopi.dmg" "$url" || fail "the download failed."
+  if [[ -n $digest ]]; then
+    [[ $(shasum -a 256 "$work/Kopi.dmg" | cut -d' ' -f1) == $digest ]] || fail "the download does not match its checksum."
+  fi
+  hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/volume" "$work/Kopi.dmg" || fail "could not open the disk image."
+  codesign --verify --strict "$work/volume/Kopi.app" || fail "the app in the disk image is damaged."
+
+  mkdir -p "$dest"
+  # Copied beside the old one first, so a failed copy leaves the working app in place.
+  rm -rf "$dest/Kopi.app.new"
+  ditto "$work/volume/Kopi.app" "$dest/Kopi.app.new" || fail "could not copy into $dest."
+  pkill -x kopi 2>/dev/null || true
+  rm -rf "$dest/Kopi.app"
+  mv "$dest/Kopi.app.new" "$dest/Kopi.app"
+  print "Installed $dest/Kopi.app"
+  [[ -n ${KOPI_DEST:-} ]] || open "$dest/Kopi.app"
+}
+
+# Nothing runs unless the whole script arrived.
+main "$@"

@@ -86,7 +86,7 @@ final class AudioListener: @unchecked Sendable {
         lock.unlock()
 
         let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Kopi listener",
+            kAudioAggregateDeviceNameKey: "kopi listener",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceTapAutoStartKey: true,

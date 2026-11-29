@@ -10,8 +10,13 @@ struct Artwork {
         // Only fetch covers over HTTPS from Spotify's picture servers.
         guard let url = URL(string: address), url.scheme == "https",
               url.host?.hasSuffix(".scdn.co") == true,
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let image = NSImage(data: data),
+              let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+        return make(data)
+    }
+
+    /// A cover from picture data, with its color judged.
+    static func make(_ data: Data) -> Artwork? {
+        guard let image = NSImage(data: data),
               let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         // A tiny copy is enough to judge color.
         let side = 24
@@ -25,8 +30,12 @@ struct Artwork {
             return true
         }
         guard drawn else { return Artwork(image: image) }
-        let pixels = stride(from: 0, to: bytes.count, by: 4).map {
-            (Double(bytes[$0]) / 255, Double(bytes[$0 + 1]) / 255, Double(bytes[$0 + 2]) / 255)
+        var pixels: [(Double, Double, Double)] = []
+        for at in stride(from: 0, to: bytes.count, by: 4) {
+            let red: Double = Double(bytes[at]) / 255
+            let green: Double = Double(bytes[at + 1]) / 255
+            let blue: Double = Double(bytes[at + 2]) / 255
+            pixels.append((red, green, blue))
         }
         let accent = Palette.accent(of: pixels).map {
             Color(hue: $0.hue, saturation: $0.saturation, brightness: $0.brightness)

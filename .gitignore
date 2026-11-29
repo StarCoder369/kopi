@@ -4,3 +4,4 @@ design/kopi-icons.html
 dist/
 # Working notes stay on this Mac.
 *.md
+.claude/

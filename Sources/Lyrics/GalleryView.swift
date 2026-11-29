@@ -30,7 +30,7 @@ struct StyleInfo: Identifiable {
                   blurb: "Words land one by one on a wall that drifts in 3D.",
                   colors: [Color(red: 0.012, green: 0.03, blue: 0.06), Color(red: 0.07, green: 0.25, blue: 0.4), Color(red: 0.95, green: 0.65, blue: 0.4)]),
         StyleInfo(theme: .walk, name: "Map walk", family: "Phone screens",
-                  blurb: "A walk across a map, with a stop for every line.",
+                  blurb: "A walk north through real streets, one step for every word.",
                   colors: [Color(red: 0.02, green: 0.035, blue: 0.065), Color(red: 0.14, green: 0.24, blue: 0.35), Color(red: 0.9, green: 0.75, blue: 0.5)]),
         StyleInfo(theme: nil, name: "Automatic", family: "Picks for you",
                   blurb: "Chooses a style from each song's words, energy and pace.",
@@ -79,6 +79,7 @@ struct GalleryView: View {
     @AppStorage("theme") private var selected = ""
     @AppStorage("pinned") private var pinned = ""
     @AppStorage("hidden") private var hidden = false
+    @AppStorage("coverWallpaper") private var coverWallpaper = false
     @AppStorage("layout") private var layout = OverlaySide.playful.rawValue
     @AppStorage("textSize") private var textSize = BubbleSize.medium.rawValue
     // Watched so the screen redraws when the look changes.
@@ -143,6 +144,10 @@ struct GalleryView: View {
             Group {
                 Button("Previous style") { step(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
                 Button("Next style") { step(1) }.keyboardShortcut(.rightArrow, modifiers: [])
+                // Space plays and pauses, as in a music app.
+                Button("Play or pause") { model.control(.playPause) }
+                    .keyboardShortcut(.space, modifiers: [])
+                    .disabled(model.track == nil || model.isDemo)
             }
             .opacity(0).accessibilityHidden(true)
         }
@@ -173,6 +178,9 @@ struct GalleryView: View {
             RadialGradient(colors: [info.colors[2].opacity(0.4), .clear],
                            center: UnitPoint(x: 0.9, y: 0.3), startRadius: 0, endRadius: 300)
             Grain().opacity(0.16)
+            if coverWallpaper, let cover = model.artwork?.image {
+                CoverWallpaper(cover: cover, time: 0)
+            }
             TimelineView(.animation(minimumInterval: 1.0 / 20, paused: model.windowUnseen)) { context in
                 let elapsed = context.date.timeIntervalSince(opened)
                 // Automatic shows each style in turn.

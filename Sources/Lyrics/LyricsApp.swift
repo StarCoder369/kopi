@@ -11,6 +11,16 @@ enum Main {
             print(LockScreen.selfTest(model: AppModel()))
             exit(0)
         }
+        // `Kopi --update-check` asks GitHub for the newest release, prints it and exits.
+        if CommandLine.arguments.contains("--update-check") {
+            Task {
+                let release = try? await Release.latest()
+                let mine = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+                print("installed \(mine), latest \(release?.version ?? "unknown"), newer: \(release?.isNewer(than: mine) ?? false)")
+                exit(0)
+            }
+            RunLoop.main.run()
+        }
         // `Lyrics --snapshot <folder>` renders the demo thread to PNG files and exits.
         let args = CommandLine.arguments
         if let flag = args.firstIndex(of: "--snapshot"), args.count > flag + 1 {
@@ -18,6 +28,14 @@ enum Main {
             _ = NSApplication.shared
             Task { @MainActor in
                 await Snapshot.write(to: folder)
+                exit(0)
+            }
+            RunLoop.main.run()
+        } else if let flag = args.firstIndex(of: "--film"), args.count > flag + 1 {
+            let folder = URL(fileURLWithPath: args[flag + 1], isDirectory: true)
+            _ = NSApplication.shared
+            Task { @MainActor in
+                await Film.write(to: folder)
                 exit(0)
             }
             RunLoop.main.run()
@@ -35,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private(set) lazy var surfaces = Surfaces(model: model)
     private var lockScreen: LockScreen?
     let hotKeys = HotKeys()
+    private(set) lazy var updater = Updater(model: model)
     private var controls: NSWindow?
     private var tapping: NSWindow?
 
@@ -90,7 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let window = NSWindow(contentViewController:
                 NSHostingController(rootView: GalleryView(model: model, surfaces: surfaces,
                                                            page: page ?? .styles)))
-            window.title = "Kopi"
+            window.title = "kopi"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -162,6 +181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.setActivationPolicy(.regular)
         surfaces.refresh()
         lockScreen = LockScreen(model: model)
+        updater.isLocked = { [weak self] in self?.lockScreen?.isLocked == true }
+        updater.start()
         hotKeys.perform = { [weak self] in self?.perform($0) }
         hotKeys.start()
         model.start()
@@ -184,7 +205,7 @@ struct LyricsApp: App {
     /// The icon's shape in one color, which macOS tints for the menu bar.
     private static let glyph: NSImage = {
         let image = Bundle.main.url(forResource: "MenuBar", withExtension: "png").flatMap { NSImage(contentsOf: $0) }
-            ?? NSImage(systemSymbolName: "waveform", accessibilityDescription: "Kopi")!
+            ?? NSImage(systemSymbolName: "waveform", accessibilityDescription: "kopi")!
         image.size = NSSize(width: 18, height: 18)
         image.isTemplate = true
         return image
@@ -194,7 +215,7 @@ struct LyricsApp: App {
         MenuBarExtra {
             MenuPanel(model: delegate.model, delegate: delegate)
         } label: {
-            Image(nsImage: Self.glyph).accessibilityLabel("Kopi")
+            Image(nsImage: Self.glyph).accessibilityLabel("kopi")
         }
         // A panel rather than a plain menu, so it can show the cover and playback buttons.
         .menuBarExtraStyle(.window)
@@ -202,8 +223,14 @@ struct LyricsApp: App {
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { delegate.showSettings() }.keyboardShortcut(",")
             }
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    delegate.showSettings()
+                    Task { await delegate.updater.check() }
+                }
+            }
             CommandGroup(before: .windowList) {
-                Button("Open Kopi") { delegate.showControls() }.keyboardShortcut("0")
+                Button("Open kopi") { delegate.showControls() }.keyboardShortcut("0")
             }
         }
     }

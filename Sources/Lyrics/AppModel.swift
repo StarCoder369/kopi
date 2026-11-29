@@ -298,9 +298,14 @@ final class AppModel: ObservableObject {
         offset = UserDefaults.standard.double(forKey: "offset.\(newTrack.id)")
 
         lookups = [
-            Task {
-                guard let address = newTrack.artworkURL, let found = await Artwork.load(address),
-                      !Task.isCancelled else { return }
+            Task { [bridge] in
+                var found: Artwork?
+                if let address = newTrack.artworkURL {
+                    found = await Artwork.load(address)
+                } else if newTrack.id.hasPrefix(Player.music.rawValue + ":"), let data = await bridge.musicCover() {
+                    found = Artwork.make(data)
+                }
+                guard let found, !Task.isCancelled else { return }
                 SongStyle.albumAccent = found.accent
                 artwork = found
             },

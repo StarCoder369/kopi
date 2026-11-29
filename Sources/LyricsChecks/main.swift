@@ -293,6 +293,19 @@ shortcuts.set(nil, for: .maps)
 check(shortcuts.shortcut(for: .maps) == nil, "shortcut removed")
 UserDefaults.standard.removePersistentDomain(forName: scratchName)
 
+let published = Data("""
+{"tag_name":"v1.10.0","assets":[{"name":"Kopi-1.10.0.dmg",
+ "browser_download_url":"https://github.com/amnotpopichu/kopi/releases/download/v1.10.0/Kopi-1.10.0.dmg",
+ "digest":"sha256:\(String(repeating: "a", count: 64))"}]}
+""".utf8)
+let release = Release.read(published)
+check(release?.version == "1.10.0" && release?.isNewer(than: "1.9.3") == true
+      && release?.isNewer(than: "1.10.0") == false && release?.isNewer(than: "2.0.0") == false, "newer releases noticed")
+let elsewhere = String(decoding: published, as: UTF8.self).replacingOccurrences(of: "amnotpopichu/kopi", with: "someone/else")
+check(Release.read(Data(elsewhere.utf8)) == nil
+      && Release.read(Data(String(decoding: published, as: UTF8.self).replacingOccurrences(of: "digest", with: "x").utf8)) == nil,
+      "releases from elsewhere or without a checksum refused")
+
 // Optional network check: LyricsChecks <title> <artist> <seconds> [spotify id]. Prints no lyrics.
 let args = Array(CommandLine.arguments.dropFirst())
 if args.count >= 3, let duration = Double(args[2]) {

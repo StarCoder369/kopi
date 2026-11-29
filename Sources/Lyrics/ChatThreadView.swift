@@ -230,7 +230,7 @@ struct ChatThreadView: View {
             Circle().fill(accent.gradient)
                 .frame(width: 44, height: 44)
                 .overlay(Text(String(track?.artist.prefix(1) ?? "♪")).font(.title3.bold()).foregroundStyle(.white))
-            Text(track?.title ?? "Kopi").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+            Text(track?.title ?? "kopi").font(.system(size: 13, weight: .semibold)).lineLimit(1)
             Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
         }
         .padding(.horizontal, 20)
@@ -268,7 +268,7 @@ struct ChatThreadView: View {
             // Nothing floats over the desktop while no music plays.
             if !overlay { notice("Play a song in Spotify or Music") }
         case .denied(let player):
-            notice("Allow Kopi to read \(player): System Settings > Privacy & Security > Automation")
+            notice("Allow kopi to read \(player): System Settings > Privacy & Security > Automation")
         case .loading:
             notice("Looking for lyrics")
         case .message(let text):

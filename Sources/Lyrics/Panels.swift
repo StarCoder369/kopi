@@ -7,11 +7,11 @@ struct SizePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Slider(value: $textSize, in: 14...48, step: 1)
+            KopiSlider(title: "Lyric size", value: $textSize, range: 14...48)
             HStack {
                 Text("\(Int(textSize)) pt").monospacedDigit().foregroundStyle(.secondary)
                 Spacer()
-                Button("Reset") { textSize = BubbleSize.medium.rawValue }
+                Button("Reset") { textSize = BubbleSize.medium.rawValue }.buttonStyle(KopiButton())
             }
         }
     }
@@ -51,6 +51,7 @@ struct LayoutPanel: View {
     @AppStorage("layout") private var layout = OverlaySide.playful.rawValue
     @AppStorage("edgeLight") private var edgeLight = true
     @AppStorage("darkStage") private var darkStage = true
+    @AppStorage("coverWallpaper") private var coverWallpaper = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -75,11 +76,13 @@ struct LayoutPanel: View {
                     }
                 }
             }
+            Toggle("Use the album cover as wallpaper while music plays", isOn: $coverWallpaper)
             Toggle("Darken the screen behind type styles", isOn: $darkStage)
             Toggle("Edge light", isOn: $edgeLight)
         }
         .pageForm()
         .onChange(of: layout) { surfaces.refresh() }
+        .onChange(of: coverWallpaper) { surfaces.refresh() }
         .onChange(of: edgeLight) { surfaces.refresh() }
     }
 }
@@ -89,6 +92,7 @@ struct ScreenPanel: View {
     @AppStorage("mode") private var mode = DisplayMode.overlay.rawValue
     @AppStorage("screen") private var screen = ""
     @AppStorage("onTop") private var onTop = false
+    @AppStorage("hidden") private var hidden = false
     @AppStorage("keepAwake") private var keepAwake = false
     @AppStorage("hideWhenQuiet") private var hideWhenQuiet = true
     @AppStorage("lockScreen") private var lockScreen = false
@@ -97,22 +101,22 @@ struct ScreenPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            LabeledContent("Show lyrics") {
-                Picker("Show lyrics", selection: $mode) {
-                    ForEach(DisplayMode.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
-                }
-                .labelsHidden().fixedSize()
+            VStack(alignment: .leading, spacing: 7) {
+                Text("Show lyrics")
+                KopiSegments(options: DisplayMode.allCases.map { ($0.rawValue, $0.rawValue) }, choice: $mode)
             }
             if mode == DisplayMode.overlay.rawValue {
                 LabeledContent("Display") {
-                    Picker("Display", selection: $screen) {
-                        Text("Main display").tag("")
-                        ForEach(NSScreen.screens.map(\.localizedName), id: \.self) { Text($0).tag($0) }
-                    }
-                    .labelsHidden().fixedSize()
+                    KopiMenu(title: "Display",
+                             options: [("Main display", "")] + NSScreen.screens.map { ($0.localizedName, $0.localizedName) },
+                             choice: $screen)
                 }
             } else {
                 Toggle("Keep window on top", isOn: Binding(get: { onTop }, set: { surfaces.setOnTop($0) }))
+                // It opens behind this window, so choosing it never hides these settings.
+                Button("Show the lyrics window") { surfaces.bringWindowForward() }
+                    .buttonStyle(KopiButton(strong: true))
+                    .disabled(hidden)
             }
             Toggle("Hide lyrics when no music is playing", isOn: $hideWhenQuiet)
             Toggle("Keep screen awake while music plays", isOn: $keepAwake)
@@ -141,27 +145,20 @@ struct ColorPanel: View {
     @AppStorage("receivedHex") private var received = Style.receivedGray
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             Toggle("Give each song its own accent", isOn: $matchSong)
-            if !matchSong { picker("Accent (type, stars, light)", $accent) }
-            picker("Sent bubble", $sent)
-            picker("Received bubble", $received)
+            if !matchSong { KopiSwatches(title: "Accent: type, stars and light", hex: $accent) }
+            KopiSwatches(title: "Sent bubble", hex: $sent)
+            KopiSwatches(title: "Received bubble", hex: $received)
             Button("Reset colors") {
                 matchSong = true
                 accent = Style.defaultAccent
                 sent = Style.sentBlue
                 received = Style.receivedGray
             }
+            .buttonStyle(KopiButton())
         }
         .pageForm()
-    }
-
-    private func picker(_ label: String, _ hex: Binding<String>) -> some View {
-        LabeledContent(label) {
-            ColorPicker(label, selection: Binding(get: { Color(hex: hex.wrappedValue) ?? .white },
-                                                  set: { hex.wrappedValue = $0.hex }), supportsOpacity: false)
-                .labelsHidden()
-        }
     }
 }
 
@@ -179,6 +176,52 @@ struct EffectsPanel: View {
             Toggle("Swaying, thumping messages", isOn: $cameraMotion)
         }
         .pageForm()
+    }
+}
+
+/// Keeping Kopi itself current.
+struct UpdatePanel: View {
+    @ObservedObject var updater: Updater
+    @AppStorage("autoCheck") private var autoCheck = true
+    @AppStorage("autoInstall") private var autoInstall = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle("Check for new versions every day", isOn: $autoCheck)
+            if autoCheck { Toggle("Install them when no music is playing", isOn: $autoInstall) }
+            LabeledContent("This version", value: updater.installed)
+            HStack {
+                Text(status).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                if case .available(let version) = updater.state {
+                    Button("Update to \(version)") { updater.installNow() }.buttonStyle(KopiButton(strong: true))
+                } else {
+                    Button("Check now") { Task { await updater.check() } }.buttonStyle(KopiButton())
+                        .disabled(busy)
+                }
+            }
+            Text("Updates come from kopi's GitHub releases, which Apple has not notarized.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .pageForm()
+    }
+
+    private var busy: Bool {
+        switch updater.state {
+        case .checking, .installing: true
+        default: false
+        }
+    }
+
+    private var status: String {
+        switch updater.state {
+        case .idle: ""
+        case .checking: "Checking…"
+        case .current: "kopi is up to date."
+        case .available: "A new version is ready."
+        case .installing(let version): "Installing \(version)…"
+        case .failed(let reason): reason
+        }
     }
 }
 
@@ -207,33 +250,41 @@ struct SongPanel: View {
             if let source = model.source {
                 LabeledContent("Lyrics", value: "\(source.rawValue), \(source.timesWords ? "real" : "estimated") words")
             }
-            Picker("Movement", selection: Binding(get: { model.punchChoice }, set: { model.setPunch($0) })) {
-                Text("Automatic (\(Intensity.name(model.punch)))").tag(-1.0)
-                Text("Calm").tag(0.08)
-                Text("Medium").tag(0.5)
-                Text("Intense").tag(1.0)
+            VStack(alignment: .leading, spacing: 7) {
+                Text(model.punchChoice < 0 ? "Movement (automatic: \(Intensity.name(model.punch)))" : "Movement")
+                KopiSegments(options: [("Auto", -1.0), ("Calm", 0.08), ("Medium", 0.5), ("Intense", 1.0)],
+                             choice: Binding(get: { model.punchChoice }, set: { model.setPunch($0) }))
             }
-            LabeledContent("Timing") {
-                HStack {
-                    Text(String(format: "%+.1f s", model.offset)).monospacedDigit()
-                    Button("Later") { model.setOffset(model.offset - 0.1) }
-                    Button("Earlier") { model.setOffset(model.offset + 0.1) }
-                    Button("Reset") { model.setOffset(0) }
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Lyric timing")
+                    Text(model.offset == 0 ? "As the song has it"
+                         : String(format: "%.1f s %@", abs(model.offset), model.offset > 0 ? "earlier" : "later"))
+                        .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
                 }
+                Spacer()
+                if model.offset != 0 { Button("Reset") { model.setOffset(0) } }
+                Button("Later") { model.setOffset(model.offset - 0.1) }
+                Button("Earlier") { model.setOffset(model.offset + 0.1) }
             }
+            .buttonStyle(KopiButton())
             VStack(alignment: .leading, spacing: 10) {
                 Text("Word timing").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                     .padding(.top, 6)
                 Toggle("Time words myself by tapping", isOn: $wordTiming)
                 if wordTiming {
                     Button("Start tapping…") { AppDelegate.current?.showTapping() }
+                        .buttonStyle(KopiButton(strong: true))
                         .disabled(model.source == nil || model.isDemo)
-                    if model.source == .tapped { Button("Remove my timing for this song") { model.removeTiming() } }
+                    if model.source == .tapped {
+                        Button("Remove my timing for this song") { model.removeTiming() }.buttonStyle(KopiButton())
+                    }
                 } else {
                     Text("Off. Saved taps are kept but not used.").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Button("Look for lyrics again") { model.lookAgain() }.disabled(model.track == nil || model.isDemo)
+            Button("Look for lyrics again") { model.lookAgain() }.buttonStyle(KopiButton())
+                .disabled(model.track == nil || model.isDemo)
             Toggle("Play the practice song", isOn: Binding(get: { model.isDemo }, set: { model.setDemo($0) }))
         }
         .pageForm()
@@ -337,17 +388,7 @@ struct PlayerDots: View {
 private extension View {
     /// Plain rows that sit directly on the page's glass: label on the left, control on the right.
     func pageForm() -> some View {
-        toggleStyle(RowToggle()).labeledContentStyle(RowContent())
-    }
-}
-
-private struct RowToggle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 12) {
-            configuration.label.frame(maxWidth: .infinity, alignment: .leading)
-            Toggle(isOn: configuration.$isOn) { configuration.label }
-                .labelsHidden().toggleStyle(.switch).controlSize(.small)
-        }
+        toggleStyle(KopiSwitch()).labeledContentStyle(RowContent())
     }
 }
 

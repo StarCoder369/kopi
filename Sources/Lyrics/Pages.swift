@@ -61,7 +61,8 @@ struct Inspector: View {
             }
             .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 10)
             ScrollView {
-                controls.padding(.horizontal, 14).padding(.bottom, 16)
+                // Held to the panel's width, so nothing can push the others off its edge.
+                controls.frame(width: 312).padding(.horizontal, 14).padding(.bottom, 16)
             }
             .scrollIndicators(.never)
         }
@@ -87,6 +88,7 @@ struct Inspector: View {
             case .settings:
                 section("On your screen") { ScreenPanel(surfaces: surfaces) }
                 section("Beats") { BeatsPanel(model: model) }
+                if let updater = AppDelegate.current?.updater { section("Updates") { UpdatePanel(updater: updater) } }
                 if let keys = AppDelegate.current?.hotKeys ?? keys {
                     section("Keyboard shortcuts") { ShortcutsPanel(keys: keys) }
                 }

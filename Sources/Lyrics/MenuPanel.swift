@@ -16,6 +16,7 @@ struct MenuPanel: View {
     @AppStorage("wordTiming") private var wordTiming = false
     @AppStorage("lockScreen") private var lockScreen = false
     @AppStorage("keepAwake") private var keepAwake = false
+    @AppStorage("coverWallpaper") private var coverWallpaper = false
     @State private var atLogin = SMAppService.mainApp.status == .enabled
     @State private var loginProblem: String?
 
@@ -96,6 +97,7 @@ struct MenuPanel: View {
                 }
                 .buttonStyle(LiftStyle(amount: 1.1))
                 .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
+                .keyboardShortcut(.space, modifiers: [])
                 control("forward.fill", "Next song", size: 16, .next)
             }
             .disabled(model.track == nil || model.isDemo)
@@ -223,6 +225,9 @@ struct MenuPanel: View {
             tile("Light", "light.max", $edgeLight)
             tile("Effects", "sparkles", $wordEffects)
             tile("Maps", "map.fill", $showMaps)
+            tile("Cover art", "photo.fill",
+                 Binding(get: { coverWallpaper }, set: { coverWallpaper = $0; delegate.surfaces.refresh() }))
+                .help("Uses the album cover as your wallpaper while music plays")
             tile("Lock screen", "lock.fill", $lockScreen)
             tile("Keep awake", "cup.and.saucer.fill",
                  Binding(get: { keepAwake }, set: { keepAwake = $0; model.listen() }))
@@ -259,7 +264,7 @@ struct MenuPanel: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Lyric timing").font(.system(size: 12, weight: .semibold))
                     Text(model.offset == 0 ? "As the song has it"
-                         : String(format: "%.1f s %@", abs(model.offset), model.offset > 0 ? "later" : "earlier"))
+                         : String(format: "%.1f s %@", abs(model.offset), model.offset > 0 ? "earlier" : "later"))
                         .font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.65))
                 }
                 Spacer()
@@ -268,9 +273,9 @@ struct MenuPanel: View {
                 }
                 // One pill, split in two.
                 HStack(spacing: 0) {
-                    nudge("minus", "Show lyrics earlier") { model.setOffset(model.offset - 0.1) }
+                    nudge("minus", "Show lyrics later") { model.setOffset(model.offset - 0.1) }
                     Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 16)
-                    nudge("plus", "Show lyrics later") { model.setOffset(model.offset + 0.1) }
+                    nudge("plus", "Show lyrics earlier") { model.setOffset(model.offset + 0.1) }
                 }
                 .background(Capsule().fill(Color.white.opacity(0.13)))
             }
@@ -296,7 +301,7 @@ struct MenuPanel: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Button { delegate.showControls() } label: {
-                Label("Open Kopi", systemImage: "macwindow").frame(maxWidth: .infinity)
+                Label("Open kopi", systemImage: "macwindow").frame(maxWidth: .infinity)
             }
             .buttonStyle(PanelButton(prominent: true))
             .keyboardShortcut("o")
@@ -306,8 +311,8 @@ struct MenuPanel: View {
             Button { AppDelegate.quit(model) } label: { Image(systemName: "power") }
                 .buttonStyle(PanelButton())
                 .keyboardShortcut("q")
-                .accessibilityLabel("Quit Kopi")
-                .help("Quit Kopi")
+                .accessibilityLabel("Quit kopi")
+                .help("Quit kopi")
         }
     }
 
@@ -316,7 +321,7 @@ struct MenuPanel: View {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             loginProblem = nil
         } catch {
-            loginProblem = "macOS refused. Install Kopi in Applications, then try again."
+            loginProblem = "macOS refused. Install kopi in Applications, then try again."
         }
         atLogin = SMAppService.mainApp.status == .enabled
     }

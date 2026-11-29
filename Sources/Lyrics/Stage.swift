@@ -21,6 +21,8 @@ struct LiveStage: View {
     var overlay: Bool
     /// Drawn above the lock screen: no dark backdrop, and desktop reasons to hide do not apply.
     var onLockScreen = false
+    /// Set when drawn inside the lyrics window, which sizes the text and is never hidden.
+    var windowTextSize: Double?
     @AppStorage("wordByWord") private var wordByWord = true
     @AppStorage("showMaps") private var showMaps = true
     @AppStorage("textSize") private var textSize = BubbleSize.medium.rawValue
@@ -30,6 +32,7 @@ struct LiveStage: View {
     @AppStorage("hideWhenQuiet") private var hideWhenQuiet = true
     @AppStorage("darkStage") private var darkStage = true
     @Environment(\.accessibilityReduceMotion) private var still
+    @AppStorage("coverWallpaper") private var coverWallpaper = false
     // Watched so a change in the look redraws even while paused.
     @AppStorage("font") private var font = ""
     @AppStorage("matchSong") private var matchSong = true
@@ -45,7 +48,7 @@ struct LiveStage: View {
         if overlay {
             // Nothing sits on the desktop while no music plays.
             // Also out of the way while the user is tapping or using the Kopi window.
-            let quiet = onLockScreen ? !model.isPlaying
+            let quiet = windowTextSize != nil ? false : onLockScreen ? !model.isPlaying
                 : model.isTapping || model.isBrowsing || (hideWhenQuiet && !model.isPlaying)
             stage
                 .opacity(quiet ? 0 : 1)
@@ -69,7 +72,9 @@ struct LiveStage: View {
             ThemeScene(theme: model.theme, words: model.words, timeline: timeline, track: model.track,
                        accent: SongStyle.accent(model.track), tempo: model.features.tempo, time: time,
                        heard: heard, punch: model.punch, maps: model.maps, // A dark backdrop on the lock screen would hide the password field.
-                       darken: overlay && darkStage && !onLockScreen)
+                       // The cover wallpaper is already dimmed, and a dark layer would hide it.
+                       darken: overlay && darkStage && !onLockScreen && windowTextSize == nil
+                           && !(coverWallpaper && model.artwork != nil))
         } else if model.theme != .messages {
             // Other styles say what they are waiting for in a small plain label, not a message.
             StatusPill(phase: model.phase)
@@ -77,16 +82,16 @@ struct LiveStage: View {
             ChatThreadView(track: model.track, features: model.features, phase: model.phase,
                            time: time, overlay: overlay,
                            wordByWord: wordByWord, maps: model.maps, showMaps: showMaps && !still,
-                           textSize: textSize,
+                           textSize: windowTextSize ?? textSize,
                            // A centered thread sits higher, toward the middle of the screen.
-                           lift: side == OverlaySide.center.rawValue ? 0.22 : 0.08,
-                           spread: side == OverlaySide.spread.rawValue,
-                           edge: side == OverlaySide.left.rawValue ? .leading
+                           lift: windowTextSize != nil ? 0.14 : side == OverlaySide.center.rawValue ? 0.22 : 0.08,
+                           spread: windowTextSize == nil && side == OverlaySide.spread.rawValue,
+                           edge: windowTextSize != nil ? .center : side == OverlaySide.left.rawValue ? .leading
                                : side == OverlaySide.center.rawValue ? .center : .trailing,
                            heard: heard, wordEffects: wordEffects && !still, cameraMotion: cameraMotion && !still,
                            punch: still ? 0 : model.punch,
                            heardTempo: model.listener.tempo(),
-                           playful: overlay && side == OverlaySide.playful.rawValue,
+                           playful: windowTextSize == nil && overlay && side == OverlaySide.playful.rawValue,
                            cover: model.artwork?.image)
         }
     }
@@ -100,7 +105,7 @@ struct StatusPill: View {
         switch phase {
         case .loading: "Looking for lyrics"
         case .message(let text): text
-        case .denied(let player): "Allow Kopi to read \(player): System Settings > Privacy & Security > Automation"
+        case .denied(let player): "Allow kopi to read \(player): System Settings > Privacy & Security > Automation"
         case .idle, .ready: nil
         }
     }

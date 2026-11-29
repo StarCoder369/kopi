@@ -81,6 +81,18 @@ actor PlayerBridge {
         _ = try? event.sendEvent(options: [.waitForReply], timeout: 2)
     }
 
+    /// The current song's cover from Music, which hands over the picture itself.
+    func musicCover() -> Data? {
+        let record = NSAppleEventDescriptor.record()
+        record.setDescriptor(NSAppleEventDescriptor(typeCode: code("cArt")), forKeyword: code("want"))
+        record.setDescriptor(NSAppleEventDescriptor(enumCode: code("indx")), forKeyword: code("form"))
+        record.setDescriptor(NSAppleEventDescriptor(int32: 1), forKeyword: code("seld"))
+        record.setDescriptor(specifier("pTrk"), forKeyword: code("from"))
+        guard let first = record.coerce(toDescriptorType: code("obj ")),
+              let picture = try? get("pRaw", of: first, from: .music) else { return nil }
+        return picture.data
+    }
+
     /// The song after the current one, so its lyrics can be fetched early. Only Music tells: the
     /// next track of the playing playlist, when shuffle is off. Spotify shares no queue this way.
     func upcoming(_ player: Player) -> Track? {

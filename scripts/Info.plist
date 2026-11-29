@@ -5,15 +5,15 @@
   <key>CFBundleExecutable</key><string>Kopi</string>
   <key>CFBundleIdentifier</key><string>local.lyrics.overlay</string>
   <key>CFBundleIconFile</key><string>Kopi</string>
-  <key>CFBundleName</key><string>Kopi</string>
-  <key>CFBundleDisplayName</key><string>Kopi</string>
+  <key>CFBundleName</key><string>kopi</string>
+  <key>CFBundleDisplayName</key><string>kopi</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.2</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSAudioCaptureUsageDescription</key><string>Kopi listens to your music player's sound to move in time with the beat. The sound stays on this Mac and is not saved.</string>
-  <key>NSAppleEventsUsageDescription</key><string>Kopi reads the current song and playback position from Spotify and Music to show lyrics in time.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>kopi listens to your music player's sound to move in time with the beat. The sound stays on this Mac and is not saved.</string>
+  <key>NSAppleEventsUsageDescription</key><string>kopi reads the current song and playback position from Spotify and Music to show lyrics in time.</string>
 </dict>
 </plist>

@@ -174,17 +174,46 @@ final class LockScreen {
 
 /// The lyrics as drawn on the lock screen, fading out toward the window's edges so no line shows
 /// where it stops.
-private struct LockStage: View {
-    var model: AppModel
+struct LockStage: View {
+    @ObservedObject var model: AppModel
     @AppStorage("lockShown") private var shown = true
 
+    /// A map covers everything behind it, so faded into the lock screen it reads as a smear. It
+    /// goes in a card with clear edges instead.
+    private var inCard: Bool { model.theme == .walk }
+
     var body: some View {
-        LiveStage(model: model, overlay: true, onLockScreen: true)
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.22),
-                                         .init(color: .black, location: 0.78), .init(color: .clear, location: 1)],
-                                 startPoint: .top, endPoint: .bottom))
-            .opacity(shown ? 1 : 0)
-            .animation(.easeInOut(duration: 0.3), value: shown)
+        ZStack {
+            // Only within this middle band: covering the whole screen would hide the password field.
+            if UserDefaults.standard.bool(forKey: "coverWallpaper") {
+                LiveWallpaper(model: model).mask(fade)
+            }
+            if inCard {
+                GeometryReader { space in
+                    let height = space.size.height * 0.94
+                    let width = min(space.size.width * 0.7, height * 1.7)
+                    let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    LiveStage(model: model, overlay: true, onLockScreen: true)
+                        .frame(width: width, height: height)
+                        .clipShape(shape)
+                        .overlay(shape.strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+                        .shadow(color: .black.opacity(0.5), radius: 30, y: 16)
+                        .opacity(model.isPlaying ? 1 : 0)
+                        .frame(width: space.size.width, height: space.size.height)
+                }
+            } else {
+                LiveStage(model: model, overlay: true, onLockScreen: true).mask(fade)
+            }
+        }
+        .opacity(shown ? 1 : 0)
+        .animation(.easeInOut(duration: 0.3), value: shown)
+    }
+
+    /// Fades toward the top and bottom, so no line shows where the window stops.
+    private var fade: LinearGradient {
+        LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.22),
+                               .init(color: .black, location: 0.78), .init(color: .clear, location: 1)],
+                       startPoint: .top, endPoint: .bottom)
     }
 }
 

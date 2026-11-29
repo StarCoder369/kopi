@@ -27,6 +27,8 @@ final class Surfaces {
     private var window: NSWindow?
     private var overlay: NSPanel?
     private var light: NSPanel?
+    /// One per display, just above the Mac's own wallpaper and under its desktop icons.
+    private var wallpapers: [NSPanel] = []
     private var screenObserver: NSObjectProtocol?
     private var themeWatch: AnyCancellable?
     private let defaults = UserDefaults.standard
@@ -39,7 +41,10 @@ final class Surfaces {
         self.model = model
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.placeOverlay() }
+                MainActor.assumeIsolated {
+                    self?.refreshWallpaper()
+                    self?.placeOverlay()
+                }
             }
         // Themes that fill the screen need a wider overlay than the message column.
         themeWatch = model.$theme.receive(on: RunLoop.main).sink { [weak self] _ in
@@ -51,8 +56,9 @@ final class Surfaces {
     func refresh() {
         if isHidden || mode != .overlay { overlay?.close(); overlay = nil }
         if isHidden || mode != .window { window?.orderOut(nil) }
-        // The edge light has its own switch, so it works with lyrics hidden too.
+        // The edge light and wallpaper have their own switches, so they work with lyrics hidden too.
         refreshLight()
+        refreshWallpaper()
         guard !isHidden else { return }
         if mode == .overlay { showOverlay() } else { showWindow() }
     }
@@ -85,6 +91,21 @@ final class Surfaces {
         host.sizingOptions = []
         panel.contentView = host
         return panel
+    }
+
+    private func refreshWallpaper() {
+        let wanted = defaults.bool(forKey: "coverWallpaper") ? NSScreen.screens : []
+        if wallpapers.map(\.frame) == wanted.map(\.frame) { return }
+        wallpapers.forEach { $0.close() }
+        wallpapers = wanted.map { screen in
+            let panel = floatingPanel(LiveWallpaper(model: model))
+            panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
+            // A wallpaper stays put in Mission Control and on every desktop.
+            panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+            panel.setFrame(screen.frame, display: true)
+            panel.orderFrontRegardless()
+            return panel
+        }
     }
 
     private func refreshLight() {
@@ -131,26 +152,46 @@ final class Surfaces {
         overlay.setFrame(NSRect(x: x, y: area.minY, width: width, height: area.height), display: true)
     }
 
+    /// Puts the lyrics window in front, when asked.
+    func bringWindowForward() {
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     private func showWindow() {
         if window == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 390, height: 720),
+                contentRect: NSRect(x: 0, y: 0, width: 460, height: 680),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                 backing: .buffered, defer: false)
-            window.title = "Kopi"
+            window.title = "kopi"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isMovableByWindowBackground = true
             window.isReleasedWhenClosed = false
-            window.contentMinSize = NSSize(width: 300, height: 520)
+            window.contentMinSize = NSSize(width: 320, height: 420)
             window.collectionBehavior = [.fullScreenPrimary]
-            window.contentView = NSHostingView(rootView: LiveStage(model: model, overlay: false))
-            window.center()
-            window.setFrameAutosaveName("thread")
+            let host = NSHostingView(rootView: WindowStage(model: model))
+            host.sizingOptions = []
+            window.contentView = host
+            window.backgroundColor = .black
+            window.appearance = NSAppearance(named: .darkAqua)
+            // At the right side of the screen, out of the way of the main window.
+            if let area = NSScreen.main?.visibleFrame {
+                window.setFrameOrigin(NSPoint(x: area.maxX - 480, y: area.midY - 360))
+                window.setContentSize(NSSize(width: 460, height: 680))
+            }
+            window.setFrameAutosaveName("lyricsWindow")
             self.window = window
             setOnTop(defaults.bool(forKey: "onTop"))
         }
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        // Shown without taking over: when it is chosen in the main window, that window stays in
+        // front and keeps the keyboard.
+        if let working = NSApp.keyWindow, working !== window {
+            window?.order(.below, relativeTo: working.windowNumber)
+        } else {
+            window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 }

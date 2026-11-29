@@ -215,6 +215,11 @@ enum Snapshot {
         menuModel.setDemo(true)
         await shoot(MenuPanel(model: menuModel, delegate: AppDelegate()), size: NSSize(width: 320, height: 440),
                     to: folder.appendingPathComponent("menu.png"))
+        // The lock screen's band on a stand-in wallpaper; choose the style with `-theme`.
+        await shoot(ZStack { Color(red: 0.3, green: 0.4, blue: 0.5); LockStage(model: menuModel).frame(height: 459) },
+                    size: NSSize(width: 1470, height: 956), to: folder.appendingPathComponent("lock.png"))
+        await shoot(WindowStage(model: menuModel, showsControls: true), size: NSSize(width: 460, height: 680),
+                    to: folder.appendingPathComponent("window.png"))
         await gallery(to: folder.appendingPathComponent("gallery.png"))
         for page in [Page.look, .settings, .song] {
             await gallery(to: folder.appendingPathComponent("page-\(page.rawValue).png"), page: page)
