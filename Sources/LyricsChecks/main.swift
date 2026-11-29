@@ -49,7 +49,12 @@ check(thread.bubbles.map(\.isReply) == [false, false, true, false, false, true],
       "sides switch after two lines and after breaks")
 check(thread.visible(at: 0).isEmpty, "thread starts empty")
 check(thread.visible(at: 7.5).map(\.id) == [0, 1, 2], "bubbles arrive in time")
-check(thread.visible(at: 99, limit: 2).map(\.id) == [4, 5], "old bubbles drop off")
+check(thread.visible(at: 21.5, limit: 2).map(\.id) == [4, 5], "old bubbles drop off")
+check(thread.visible(at: 99).isEmpty, "thread clears after the song's last line")
+let apart = ChatTimeline(lines: LRCParser.parse("[00:01.00]one two three\n[00:03.00]four five six\n[00:40.00]seven eight nine",
+                                                trackDuration: 60))
+check(!apart.visible(at: 6).isEmpty && apart.visible(at: 20).isEmpty && apart.visible(at: 40.2).map(\.id) == [2],
+      "a long silence empties the thread and starts a new one")
 check(thread.typing(at: 3.0)?.id == 1, "typing dots shortly before a line")
 check(thread.typing(at: 10.2) == nil, "no dots in the middle of a break")
 let falling = thread.bubbles[1].line.words.first { $0.effect == .fall }!

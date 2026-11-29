@@ -34,8 +34,10 @@ enum Main {
         } else if let flag = args.firstIndex(of: "--film"), args.count > flag + 1 {
             let folder = URL(fileURLWithPath: args[flag + 1], isDirectory: true)
             _ = NSApplication.shared
+            // `--lyrics <file.lrc>` records that song instead of the practice lines.
+            let lyrics = args.firstIndex(of: "--lyrics").flatMap { args.count > $0 + 1 ? URL(fileURLWithPath: args[$0 + 1]) : nil }
             Task { @MainActor in
-                await Film.write(to: folder)
+                await Film.write(to: folder, lyrics: lyrics)
                 exit(0)
             }
             RunLoop.main.run()
@@ -227,6 +229,12 @@ struct LyricsApp: App {
                 Button("Check for Updates…") {
                     delegate.showSettings()
                     Task { await delegate.updater.check() }
+                }
+            }
+            CommandGroup(replacing: .help) {
+                Button("How to Use kopi") {
+                    UserDefaults.standard.set(false, forKey: "welcomed")
+                    delegate.showControls()
                 }
             }
             CommandGroup(before: .windowList) {

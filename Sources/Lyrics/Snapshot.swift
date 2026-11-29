@@ -147,7 +147,7 @@ enum Snapshot {
         }
         print("walk maps ready: \(WalkMaps.shared.maps.keys.sorted())")
         let rebuilt = VStack(spacing: 6) {
-            ForEach([Theme.walk], id: \.self) { theme in
+            ForEach([Theme.river], id: \.self) { theme in
                 HStack(spacing: 6) {
                     ForEach([1.5, 4.6, 7.3], id: \.self) { moment in
                         ThemeScene(theme: theme, words: WordTrack(lines: Demo.lines), timeline: ChatTimeline(lines: Demo.lines),
@@ -215,11 +215,24 @@ enum Snapshot {
         menuModel.setDemo(true)
         await shoot(MenuPanel(model: menuModel, delegate: AppDelegate()), size: NSSize(width: 320, height: 440),
                     to: folder.appendingPathComponent("menu.png"))
-        // The lock screen's band on a stand-in wallpaper; choose the style with `-theme`.
-        await shoot(ZStack { Color(red: 0.3, green: 0.4, blue: 0.5); LockStage(model: menuModel).frame(height: 459) },
+        // The lock screen over a stand-in clock and password field; choose the style with `-theme`.
+        await shoot(ZStack {
+                        Color(red: 0.3, green: 0.4, blue: 0.5)
+                        VStack {
+                            Text("9:41").font(.system(size: 110, weight: .semibold)).padding(.top, 80)
+                            Spacer()
+                            Circle().fill(.white).frame(width: 56, height: 56)
+                            Capsule().fill(.white.opacity(0.8)).frame(width: 200, height: 32).padding(.bottom, 60)
+                        }
+                        LockStage(model: menuModel)
+                    },
                     size: NSSize(width: 1470, height: 956), to: folder.appendingPathComponent("lock.png"))
         await shoot(WindowStage(model: menuModel, showsControls: true), size: NSSize(width: 460, height: 680),
                     to: folder.appendingPathComponent("window.png"))
+        for step in [0, 2] {
+            await shoot(Welcome(model: menuModel, maps: maps, start: step) {}.preferredColorScheme(.dark),
+                        size: NSSize(width: 1080, height: 720), to: folder.appendingPathComponent("welcome-\(step).png"))
+        }
         await gallery(to: folder.appendingPathComponent("gallery.png"))
         for page in [Page.look, .settings, .song] {
             await gallery(to: folder.appendingPathComponent("page-\(page.rawValue).png"), page: page)

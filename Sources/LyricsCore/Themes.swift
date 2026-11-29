@@ -6,13 +6,14 @@ public enum Theme: String, CaseIterable, Sendable {
     case lens = "Lens stack"
     case wall = "Word wall"
     case walk = "Map walk"
+    case river = "Lotus river"
     case flight = "Fly-through"
     case orbit = "Orbit"
 
     /// Styles drawn as one picture each frame.
     public var drawsOnGPU: Bool {
         switch self {
-        case .orbit, .constellation: true
+        case .orbit, .constellation, .river: true
         default: false
         }
     }
@@ -21,7 +22,7 @@ public enum Theme: String, CaseIterable, Sendable {
     public var wantsDarkStage: Bool {
         switch self {
         case .lens, .wall, .flight, .orbit: true
-        case .messages, .constellation, .walk: false
+        case .messages, .constellation, .walk, .river: false
         }
     }
 

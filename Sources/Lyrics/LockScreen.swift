@@ -70,10 +70,9 @@ final class LockScreen {
 
         for screen in screens {
             let panel = Self.makePanel(model: model)
-            // The middle of the screen only: the clock stays clear above, the password field below.
+            // The whole screen. The picture itself leaves the clock and password field clear.
             let full = screen.frame
-            panel.setFrame(NSRect(x: full.minX, y: full.minY + full.height * 0.27,
-                                  width: full.width, height: full.height * 0.48), display: true)
+            panel.setFrame(full, display: true)
             let button = Self.makeButton()
             let size = NSSize(width: 170, height: 44)
             button.setFrame(NSRect(x: full.maxX - size.width - 24, y: full.minY + full.height * 0.27,
@@ -178,42 +177,74 @@ struct LockStage: View {
     @ObservedObject var model: AppModel
     @AppStorage("lockShown") private var shown = true
 
-    /// A map covers everything behind it, so faded into the lock screen it reads as a smear. It
-    /// goes in a card with clear edges instead.
-    private var inCard: Bool { model.theme == .walk }
+    /// Styles that paint every part of the screen themselves.
+    private var paintsAll: Bool { model.theme == .walk || model.theme == .river }
 
     var body: some View {
-        ZStack {
-            // Only within this middle band: covering the whole screen would hide the password field.
-            if UserDefaults.standard.bool(forKey: "coverWallpaper") {
-                LiveWallpaper(model: model).mask(fade)
+        GeometryReader { space in
+            ZStack {
+                if !paintsAll { background }
+                // Lyrics stay in the middle, away from the clock and password; a style that is a
+                // whole picture fills the screen.
+                LiveStage(model: model, overlay: true, onLockScreen: true)
+                    .frame(width: space.size.width, height: space.size.height * (paintsAll ? 1 : 0.5))
+                    // Older lines fade out at the top of their band rather than being cut off.
+                    .mask(LinearGradient(stops: [.init(color: paintsAll ? .black : .clear, location: 0),
+                                                 .init(color: .black, location: 0.16)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .position(x: space.size.width / 2, y: space.size.height * 0.5)
             }
-            if inCard {
-                GeometryReader { space in
-                    let height = space.size.height * 0.94
-                    let width = min(space.size.width * 0.7, height * 1.7)
-                    let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    LiveStage(model: model, overlay: true, onLockScreen: true)
-                        .frame(width: width, height: height)
-                        .clipShape(shape)
-                        .overlay(shape.strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
-                        .shadow(color: .black.opacity(0.5), radius: 30, y: 16)
-                        .opacity(model.isPlaying ? 1 : 0)
-                        .frame(width: space.size.width, height: space.size.height)
-                }
-            } else {
-                LiveStage(model: model, overlay: true, onLockScreen: true).mask(fade)
-            }
+            .frame(width: space.size.width, height: space.size.height)
         }
-        .opacity(shown ? 1 : 0)
-        .animation(.easeInOut(duration: 0.3), value: shown)
+        .mask { LockOpenings() }
+        .opacity(shown && model.isPlaying ? 1 : 0)
+        .animation(.easeInOut(duration: 0.4), value: shown && model.isPlaying)
+        .ignoresSafeArea()
     }
 
-    /// Fades toward the top and bottom, so no line shows where the window stops.
-    private var fade: LinearGradient {
-        LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.22),
-                               .init(color: .black, location: 0.78), .init(color: .clear, location: 1)],
-                       startPoint: .top, endPoint: .bottom)
+    /// The album cover when that is chosen, otherwise the style's own colors.
+    @ViewBuilder
+    private var background: some View {
+        if UserDefaults.standard.bool(forKey: "coverWallpaper"), model.artwork != nil {
+            LiveWallpaper(model: model)
+        } else {
+            let colors = (StyleInfo.all.first { $0.theme == model.theme } ?? StyleInfo.all[0]).colors
+            ZStack {
+                colors[0]
+                RadialGradient(colors: [(model.artwork?.accent ?? colors[1]).opacity(0.6), .clear],
+                               center: UnitPoint(x: 0.75, y: 0.25), startRadius: 0, endRadius: 900)
+                RadialGradient(colors: [colors[1].opacity(0.45), .clear],
+                               center: UnitPoint(x: 0.15, y: 0.8), startRadius: 0, endRadius: 760)
+                Grain().opacity(0.14)
+            }
+        }
+    }
+}
+
+/// Solid everywhere except soft openings where macOS draws the clock, the password field and the
+/// status symbols, so those show through untouched.
+private struct LockOpenings: View {
+    /// Center and half size of each opening, as fractions of the screen.
+    private static let openings: [(x: Double, y: Double, wide: Double, tall: Double)] = [
+        (0.5, 0.15, 0.3, 0.2),   // date and clock
+        (0.5, 0.87, 0.24, 0.2),  // picture, name and password field
+        (0.93, 0.02, 0.16, 0.08), // battery and network
+    ]
+
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black))
+            for opening in Self.openings {
+                var hole = context
+                hole.blendMode = .destinationOut
+                hole.translateBy(x: size.width * opening.x, y: size.height * opening.y)
+                hole.scaleBy(x: size.width * opening.wide, y: size.height * opening.tall)
+                hole.fill(Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2)), with: .radialGradient(
+                    Gradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55),
+                                     .init(color: .clear, location: 1)]),
+                    center: .zero, startRadius: 0, endRadius: 1))
+            }
+        }
     }
 }
 

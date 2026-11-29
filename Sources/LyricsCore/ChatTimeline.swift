@@ -80,10 +80,28 @@ public struct ChatTimeline: Equatable, Sendable {
         return max(0, min(1, 1 - (time - end) / Self.settle))
     }
 
+    /// The thread clears this long after a line, when nothing follows soon.
+    static let lingering = 5.0
+    /// A silence at least this long ends the conversation: earlier bubbles do not come back.
+    static let longGap = 8.0
+
+    /// When a line stops being sung, however long its last word is said to be held.
+    private func end(of line: LyricLine) -> Double {
+        line.words.last.map { min($0.end, $0.start + Self.tail) } ?? line.start
+    }
+
     /// The newest bubbles already being sung, oldest first.
     public func visible(at time: Double, limit: Int = 12) -> [Bubble] {
         let count = bubbles.prefix { $0.line.start <= time }.count
-        return Array(bubbles[max(0, count - limit)..<count])
+        guard count > 0 else { return [] }
+        let quiet = time - end(of: bubbles[count - 1].line)
+        let next = count < bubbles.count ? bubbles[count].line.start : .infinity
+        // Empty through a long silence, until the typing dots announce the next line.
+        if quiet > Self.lingering, next - end(of: bubbles[count - 1].line) >= Self.longGap { return [] }
+        var first = count - 1
+        while first > 0, count - first < limit,
+              bubbles[first].line.start - end(of: bubbles[first - 1].line) < Self.longGap { first -= 1 }
+        return Array(bubbles[first..<count])
     }
 
     /// The bubble about to arrive, while typing dots should show.

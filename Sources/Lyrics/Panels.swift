@@ -286,6 +286,8 @@ struct SongPanel: View {
             Button("Look for lyrics again") { model.lookAgain() }.buttonStyle(KopiButton())
                 .disabled(model.track == nil || model.isDemo)
             Toggle("Play the practice song", isOn: Binding(get: { model.isDemo }, set: { model.setDemo($0) }))
+            Button("Show the tour again") { UserDefaults.standard.set(false, forKey: "welcomed") }
+                .buttonStyle(KopiButton())
         }
         .pageForm()
         .onChange(of: wordTiming) { model.reload() }

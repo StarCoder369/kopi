@@ -93,7 +93,10 @@ struct ChatThreadView: View {
             ZStack {
                 if case .ready(let timeline) = phase {
                     let visible = onStage(timeline)
-                    if visible.isEmpty { songCard.position(x: space.size.width / 2, y: space.size.height / 2) }
+                    // The song introduces itself before the first line; later silences stay empty.
+                    if visible.isEmpty, time < timeline.bubbles.first?.line.start ?? 0 {
+                        songCard.position(x: space.size.width / 2, y: space.size.height / 2)
+                    }
                     ForEach(visible) { bubble in
                         scatteredBubble(bubble, timeline: timeline,
                                         age: (visible.last?.id ?? bubble.id) - bubble.id, in: space.size)

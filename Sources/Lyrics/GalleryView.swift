@@ -14,6 +14,9 @@ struct StyleInfo: Identifiable {
         StyleInfo(theme: .messages, name: "Messages", family: "Phone screens",
                   blurb: "The song as a conversation, with map cards for lines about places.",
                   colors: [Color(red: 0.012, green: 0.035, blue: 0.09), Color(red: 0.09, green: 0.28, blue: 0.62), Color(red: 0.55, green: 0.76, blue: 1.0)]),
+        StyleInfo(theme: .river, name: "Lotus river", family: "Painted scenes",
+                  blurb: "Each word floats down a painted river on a lotus leaf, with a small frog hopping along.",
+                  colors: [Color(red: 0.03, green: 0.09, blue: 0.08), Color(red: 0.25, green: 0.43, blue: 0.4), Color(red: 0.86, green: 0.8, blue: 0.6)]),
         StyleInfo(theme: .constellation, name: "Constellation", family: "Drawn scenes",
                   blurb: "Every word becomes a star, joined as the line is sung.",
                   colors: [Color(red: 0.006, green: 0.01, blue: 0.04), Color(red: 0.13, green: 0.13, blue: 0.45), Color(red: 0.55, green: 0.5, blue: 0.95)]),
@@ -93,6 +96,9 @@ struct GalleryView: View {
     @AppStorage("theme") private var selected = ""
     @AppStorage("pinned") private var pinned = ""
     @AppStorage("hidden") private var hidden = false
+    /// Set once the first-run tour has been seen.
+    @AppStorage("welcomed") private var welcomed = false
+    @AppStorage("mode") private var mode = DisplayMode.overlay.rawValue
     @AppStorage("coverWallpaper") private var coverWallpaper = false
     @AppStorage("layout") private var layout = OverlaySide.playful.rawValue
     @AppStorage("textSize") private var textSize = BubbleSize.medium.rawValue
@@ -135,6 +141,7 @@ struct GalleryView: View {
                 .allowsHitTesting(false)
             VStack(spacing: 10) {
                 topRow
+                if model.isPlaying, !model.isDemo, !hidden, mode == DisplayMode.overlay.rawValue { steppedAside }
                 Spacer(minLength: 0)
                 dock
                 nowPlaying
@@ -147,6 +154,12 @@ struct GalleryView: View {
                     .padding(.top, 54).padding([.trailing, .bottom], 16)
                     // Grows out of the buttons that opened it.
                     .transition(still ? .opacity : .scale(scale: 0.96, anchor: .topTrailing).combined(with: .opacity))
+            }
+            if !welcomed {
+                Welcome(model: model, maps: maps) {
+                    withAnimation(.easeOut(duration: 0.25)) { welcomed = true }
+                }
+                .transition(.opacity)
             }
         }
         .background(Color.black)
@@ -164,6 +177,7 @@ struct GalleryView: View {
                     .disabled(model.track == nil || model.isDemo)
             }
             .opacity(0).accessibilityHidden(true)
+            .disabled(!welcomed)
         }
         .onReceive(NotificationCenter.default.publisher(for: .showKopiPage)) { note in
             if let wanted = note.object as? Page { open(wanted) }
@@ -262,6 +276,19 @@ struct GalleryView: View {
         // Clear of the window's own buttons; the panel's side is kept free below this row.
         .padding(.leading, 70)
         .padding(.trailing, -panelRoom)
+    }
+
+    /// Says why nothing is on the desktop just now.
+    private var steppedAside: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "macwindow.on.rectangle")
+            Text("Your lyrics are playing. Switch to another window to see them.")
+                .font(.system(size: 12, weight: .semibold))
+            Button("Show me") { NSApp.hide(nil) }.buttonStyle(KopiButton(strong: true))
+        }
+        .padding(.leading, 14).padding(.trailing, 6).frame(height: 40)
+        .background(Capsule().fill(Color.black.opacity(0.45)))
+        .glass(Capsule())
     }
 
     private var dock: some View {

@@ -44,6 +44,7 @@ struct ThemeScene: View {
         case .lens: LensStackView(input: input)
         case .wall: WordWallView(input: input)
         case .walk: MapWalkView(input: input)
+        case .river: LotusRiverView(input: input)
         case .flight: FlightView(input: input)
         case .orbit: OrbitView(input: input)
         }

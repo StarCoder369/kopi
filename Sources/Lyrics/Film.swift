@@ -9,10 +9,25 @@ enum Film {
     private static let rate = 24.0
     private static let seconds = 9.0
 
-    static func write(to folder: URL) async {
+    /// `lyrics` is a timed lyric file to sing in place of the practice lines, with the parade
+    /// effects over it.
+    static func write(to folder: URL, lyrics: URL? = nil) async {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let words = WordTrack(lines: Demo.lines)
-        let timeline = ChatTimeline(lines: Demo.lines)
+        var lines = Demo.lines
+        if let lyrics {
+            guard let text = try? String(contentsOf: lyrics, encoding: .utf8) else {
+                return print("cannot read \(lyrics.path)")
+            }
+            lines = LRCParser.parse(text, trackDuration: 36_000)
+            guard lines.contains(where: { !$0.words.isEmpty }) else { return print("no timed lines in the file") }
+            guard !text.contains("(line ") else { return print("the file still has placeholder lines to fill in") }
+        }
+        let words = WordTrack(lines: lines)
+        let timeline = ChatTimeline(lines: lines)
+        // A march: the drum drives the motion as well as the effects.
+        let tempo = lyrics == nil ? 100.0 : 112.0
+        let punch = lyrics == nil ? 0.75 : 0.95
+        let starts = lines.filter { !$0.words.isEmpty }.map(\.start)
         // A cover drawn here, so no real artwork appears on the site.
         let art = NSImage(size: NSSize(width: 600, height: 600), flipped: true) { area in
             NSGradient(colors: [.systemPink, .systemOrange, .systemIndigo])!.draw(in: area, angle: 55)
@@ -24,32 +39,44 @@ enum Film {
         func backdrop(_ index: Int) -> Backdrop { Backdrop(colors: StyleInfo.all.first { $0.theme == [Theme.messages, .lens, .flight, .constellation, .wall][index] }!.colors) }
         func styled(_ theme: Theme, _ time: Double, _ accent: Color) -> ThemeScene {
             ThemeScene(theme: theme, words: words, timeline: timeline, track: Demo.track, accent: accent,
-                       tempo: 100, time: time, heard: nil, punch: 0.75, maps: [:])
+                       tempo: tempo, time: time, heard: nil, punch: punch, maps: [:])
         }
         let blue = Color(red: 0.45, green: 0.65, blue: 1)
 
-        await record("messages", folder: folder) { time in
+        /// Adds the parade to a recording: the picture jumps with the drum, effects on top.
+        func marching(_ frame: @escaping (Double) -> AnyView) -> (Double) -> AnyView {
+            guard lyrics != nil else { return frame }
+            return { time in
+                let parade = Parade(time: time, tempo: tempo, lines: starts)
+                return AnyView(ZStack {
+                    frame(time).scaleEffect(1 + 0.022 * parade.kick)
+                    parade
+                })
+            }
+        }
+
+        await record("messages", folder: folder, frame: marching { time in
             AnyView(ZStack {
                 backdrop(0)
                 ChatThreadView(track: Demo.track, features: Demo.features, phase: .ready(timeline), time: time,
                                overlay: true, showMaps: false, textSize: 40, lift: 0.18, fades: false,
-                               edge: .center, punch: 0.7)
+                               edge: .center, punch: punch)
             })
-        }
-        await record("cover", folder: folder) { time in
+        })
+        await record("cover", folder: folder, frame: marching { time in
             AnyView(ZStack {
-                CoverWallpaper(cover: art, time: time, beat: Beat.pulse(at: time, tempo: 100))
+                CoverWallpaper(cover: art, time: time, beat: Beat.pulse(at: time, tempo: tempo))
                 Color.black.opacity(0.45)
                 styled(.lens, time, Color(red: 1, green: 0.55, blue: 0.45))
             })
-        }
-        await record("fly", folder: folder) { time in AnyView(ZStack { Color.black; styled(.flight, time, blue) }) }
-        await record("constellation", folder: folder) { time in
+        })
+        await record("fly", folder: folder, frame: marching { time in AnyView(ZStack { Color.black; styled(.flight, time, blue) }) })
+        await record("constellation", folder: folder, frame: marching { time in
             AnyView(ZStack { backdrop(3); styled(.constellation, time, Color(red: 0.65, green: 0.6, blue: 1)) })
-        }
-        await record("wall", folder: folder) { time in
+        })
+        await record("wall", folder: folder, frame: marching { time in
             AnyView(ZStack { backdrop(4); styled(.wall, time, Color(red: 1, green: 0.8, blue: 0.55)) })
-        }
+        })
         print("films written to \(folder.path)")
     }
 
