@@ -147,7 +147,7 @@ enum Snapshot {
         }
         print("walk maps ready: \(WalkMaps.shared.maps.keys.sorted())")
         let rebuilt = VStack(spacing: 6) {
-            ForEach([Theme.skyline, .walk], id: \.self) { theme in
+            ForEach([Theme.walk], id: \.self) { theme in
                 HStack(spacing: 6) {
                     ForEach([1.5, 4.6, 7.3], id: \.self) { moment in
                         ThemeScene(theme: theme, words: WordTrack(lines: Demo.lines), timeline: ChatTimeline(lines: Demo.lines),
@@ -164,7 +164,7 @@ enum Snapshot {
             try? png.write(to: folder.appendingPathComponent("rebuilt.png"))
         }
         let calm = HStack(spacing: 6) {
-            ForEach([Theme.flight, .skyline, .walk], id: \.self) { theme in
+            ForEach([Theme.flight, .walk], id: \.self) { theme in
                 ThemeScene(theme: theme, words: WordTrack(lines: Demo.lines), timeline: ChatTimeline(lines: Demo.lines),
                            track: Demo.track, accent: Color(red: 0.35, green: 0.6, blue: 1), tempo: 100,
                            time: 4.6, punch: 0.75, maps: [:], darken: true, forceStill: true)
@@ -194,7 +194,7 @@ enum Snapshot {
             try? png.write(to: folder.appendingPathComponent("flight.png"))
         }
         let depth = VStack(spacing: 6) {
-            ForEach([Theme.orbit, .skyline], id: \.self) { theme in
+            ForEach([Theme.orbit], id: \.self) { theme in
                 HStack(spacing: 6) {
                     ForEach([2.2, 5.45, 6.6, 9.6], id: \.self) { moment in
                         ThemeScene(theme: theme, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait),

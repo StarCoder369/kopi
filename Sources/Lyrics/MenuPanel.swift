@@ -211,7 +211,6 @@ struct MenuPanel: View {
         case .walk: "map.fill"
         case .flight: "paperplane.fill"
         case .orbit: "globe"
-        case .skyline: "road.lanes"
         }
     }
 

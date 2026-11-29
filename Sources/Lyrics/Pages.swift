@@ -59,15 +59,17 @@ struct Inspector: View {
                 .keyboardShortcut(.cancelAction)
                 .accessibilityLabel("Close \(page.title)")
             }
-            .padding(.horizontal, 18).padding(.top, 20).padding(.bottom, 12)
+            .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 10)
             ScrollView {
                 controls.padding(.horizontal, 14).padding(.bottom, 16)
             }
             .scrollIndicators(.never)
         }
         .frame(width: 340)
-        .background(Color.black.opacity(0.28))
-        .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.07)).frame(width: 1) }
+        // Dark behind the glass, so the controls read over any style.
+        .background(Color.black.opacity(0.45))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .glass(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .id(page)
     }
 

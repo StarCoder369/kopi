@@ -46,7 +46,6 @@ struct ThemeScene: View {
         case .walk: MapWalkView(input: input)
         case .flight: FlightView(input: input)
         case .orbit: OrbitView(input: input)
-        case .skyline: NightDriveView(input: input)
         }
     }
 }

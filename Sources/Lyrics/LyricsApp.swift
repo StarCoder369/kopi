@@ -165,6 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hotKeys.perform = { [weak self] in self?.perform($0) }
         hotKeys.start()
         model.start()
+        // Unpacked before they are first needed, so choosing Map walk does not stall.
+        _ = WalkMaps.shared
         // `--no-window` is for measuring the lyrics alone.
         if !CommandLine.arguments.contains("--no-window") { showControls() }
     }

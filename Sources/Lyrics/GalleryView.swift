@@ -23,9 +23,6 @@ struct StyleInfo: Identifiable {
         StyleInfo(theme: .orbit, name: "Orbit", family: "In 3D",
                   blurb: "The word sits inside a turning globe while earlier words circle it.",
                   colors: [Color(red: 0.006, green: 0.028, blue: 0.04), Color(red: 0.04, green: 0.28, blue: 0.34), Color(red: 0.55, green: 0.95, blue: 0.9)]),
-        StyleInfo(theme: .skyline, name: "Night drive", family: "In 3D",
-                  blurb: "A night road with each word painted on the lane as you reach it.",
-                  colors: [Color(red: 0.04, green: 0.012, blue: 0.025), Color(red: 0.42, green: 0.1, blue: 0.2), Color(red: 1.0, green: 0.68, blue: 0.35)]),
         StyleInfo(theme: .lens, name: "Lens stack", family: "Moving type",
                   blurb: "Three words bulging through a lens, with icons beside them.",
                   colors: [Color(red: 0.02, green: 0.008, blue: 0.012), Color(red: 0.28, green: 0.07, blue: 0.14), Color(red: 0.85, green: 0.45, blue: 0.55)]),
@@ -72,9 +69,9 @@ struct StylePreview: View {
     }
 }
 
-/// The main window. Styles are listed down the side; the rest of the window is a screen showing
-/// the chosen one as it will look, with the song that is playing along the bottom. Look, Settings
-/// and This song open beside that screen, so every change is seen as it is made.
+/// The main window: one full stage playing the chosen style, with everything else floating on it.
+/// Styles sit in a dock, the playing song under that, and Look, Settings and This song open as a
+/// panel at the side, so every change is seen full size as it is made.
 struct GalleryView: View {
     @ObservedObject var model: AppModel
     let surfaces: Surfaces
@@ -110,24 +107,45 @@ struct GalleryView: View {
 
     private var info: StyleInfo { StyleInfo.all.first { $0.id == selected } ?? StyleInfo.all[0] }
 
+    /// Room the side panel takes, so the dock stays centred on what is still in view.
+    private var panelRoom: CGFloat { page == .styles ? 0 : 356 }
+
     var body: some View {
-        HStack(spacing: 0) {
-            sidebar
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    screen
-                    if page != .styles {
-                        Inspector(page: page, model: model, surfaces: surfaces, keys: previewKeys) { open(.styles) }
-                            .transition(still ? .opacity : .move(edge: .trailing).combined(with: .opacity))
-                    }
-                }
+        ZStack {
+            stage
+            // Just enough shade at the top and bottom for the floating controls to read.
+            LinearGradient(stops: [.init(color: .black.opacity(0.45), location: 0), .init(color: .clear, location: 0.14),
+                                   .init(color: .clear, location: 0.7), .init(color: .black.opacity(0.6), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
+            VStack(spacing: 10) {
+                topRow
+                Spacer(minLength: 0)
+                dock
                 nowPlaying
             }
+            .padding(.top, 10).padding(.bottom, 16).padding(.horizontal, 16)
+            .padding(.trailing, panelRoom)
+            if page != .styles {
+                Inspector(page: page, model: model, surfaces: surfaces, keys: previewKeys) { open(.styles) }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.top, 54).padding([.trailing, .bottom], 16)
+                    // Grows out of the buttons that opened it.
+                    .transition(still ? .opacity : .scale(scale: 0.96, anchor: .topTrailing).combined(with: .opacity))
+            }
         }
-        .background { room }
+        .background(Color.black)
         .ignoresSafeArea()
         .frame(minWidth: 940, minHeight: 640)
         .preferredColorScheme(.dark)
+        // Up and down, or left and right, move through the styles at once, with no animation.
+        .background {
+            Group {
+                Button("Previous style") { step(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
+                Button("Next style") { step(1) }.keyboardShortcut(.rightArrow, modifiers: [])
+            }
+            .opacity(0).accessibilityHidden(true)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .showKopiPage)) { note in
             if let wanted = note.object as? Page { open(wanted) }
         }
@@ -140,181 +158,146 @@ struct GalleryView: View {
     }
 
     private func open(_ wanted: Page) {
-        withAnimation(still ? .easeOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 1)) { page = wanted }
+        withAnimation(still ? .easeOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 1)) { page = wanted }
     }
 
-    /// The window takes a little of the chosen style's color, low and to one side.
-    private var room: some View {
+    // MARK: - The stage
+
+    private var stage: some View {
         ZStack {
-            Color(red: 0.055, green: 0.057, blue: 0.065)
-            RadialGradient(colors: [info.colors[1].opacity(0.55), .clear],
-                           center: UnitPoint(x: 0.62, y: 1.05), startRadius: 0, endRadius: 760)
-            Grain().opacity(0.1)
+            // Lit in the style's colors, for the styles that draw on nothing. Plain gradients: a
+            // blurred scene this large is slow to rebuild at every switch.
+            info.colors[0]
+            RadialGradient(colors: [info.colors[1].opacity(0.85), .clear],
+                           center: UnitPoint(x: 0.7, y: 0.36), startRadius: 0, endRadius: 620)
+            RadialGradient(colors: [info.colors[2].opacity(0.4), .clear],
+                           center: UnitPoint(x: 0.9, y: 0.3), startRadius: 0, endRadius: 300)
+            Grain().opacity(0.16)
+            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: model.windowUnseen)) { context in
+                let elapsed = context.date.timeIntervalSince(opened)
+                // Automatic shows each style in turn.
+                let theme = info.theme ?? Theme.allCases[Int(elapsed / 6) % Theme.allCases.count]
+                let playful = layout == OverlaySide.playful.rawValue
+                StylePreview(theme: theme, time: elapsed.truncatingRemainder(dividingBy: Demo.duration),
+                             maps: maps,
+                             scale: textSize / BubbleSize.medium.rawValue * (playful ? 0.8 : 1.15),
+                             playful: playful, lift: 0.28)
+                    .id("\(font)\(matchSong)\(accentHex)\(sentHex)\(receivedHex)\(wordByWord)\(wordEffects)\(showMaps)\(cameraMotion)\(layout)")
+            }
+            .padding(.trailing, panelRoom)
         }
     }
 
-    // MARK: - Sidebar
+    // MARK: - Floating controls
 
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Styles").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
-                .padding(.horizontal, 10).padding(.bottom, 6)
-            ScrollView {
-                VStack(spacing: 2) {
-                    ForEach(StyleInfo.all) { style in styleRow(style) }
-                }
-            }
-            .scrollIndicators(.never)
-            Divider().overlay(Color.white.opacity(0.08)).padding(.vertical, 8)
-            pageRow(.look, "textformat.size")
-            pageRow(.settings, "gearshape")
-            pageRow(.song, "music.note")
-        }
-        .padding(.horizontal, 10).padding(.bottom, 12)
-        // Clear of the window buttons.
-        .padding(.top, 56)
-        .frame(width: 212)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .trailing) { Rectangle().fill(Color.white.opacity(0.07)).frame(width: 1) }
-        // Up and down move through the styles at once, with no animation.
-        .background {
-            Group {
-                Button("Previous style") { step(-1) }.keyboardShortcut(.upArrow, modifiers: [])
-                Button("Next style") { step(1) }.keyboardShortcut(.downArrow, modifiers: [])
-            }
-            .opacity(0).accessibilityHidden(true)
-        }
-    }
-
-    private func styleRow(_ style: StyleInfo) -> some View {
-        let on = selected == style.id
-        return Button { choose(style) } label: {
-            row(style.name, MenuPanel.symbol(style.theme), on: on) {
-                if isPinned(style.id) {
-                    Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(.white.opacity(0.55))
-                }
-            }
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .contextMenu {
-            if style.theme != nil {
-                Button(isPinned(style.id) ? "Unpin from menu bar" : "Pin in menu bar") { togglePin(style.id) }
-            }
-        }
-    }
-
-    private func pageRow(_ item: Page, _ symbol: String) -> some View {
-        let on = page == item
-        return Button { open(on ? .styles : item) } label: {
-            row(item.rawValue, symbol, on: on) { EmptyView() }
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func row<Trailing: View>(_ name: String, _ symbol: String, on: Bool,
-                                     @ViewBuilder trailing: () -> Trailing) -> some View {
+    private var topRow: some View {
         HStack(spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 13)).frame(width: 20)
-                .foregroundStyle(on ? Color.white : Color.white.opacity(0.65))
-            Text(name).font(.system(size: 13, weight: on ? .semibold : .regular))
-            Spacer(minLength: 0)
-            trailing()
-        }
-        .padding(.horizontal, 10).frame(height: 30)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(Color.white.opacity(on ? 0.16 : 0)))
-        .contentShape(Rectangle())
-    }
-
-    // MARK: - The screen
-
-    private var screen: some View {
-        VStack(spacing: 16) {
-            GeometryReader { space in
-                // Shaped like the display the lyrics will appear on.
-                let ratio = NSScreen.main.map { $0.frame.width / max(1, $0.frame.height) } ?? 1.54
-                let width = min(space.size.width, space.size.height * ratio)
-                let size = CGSize(width: width, height: width / ratio)
-                let frame = RoundedRectangle(cornerRadius: 16, style: .continuous)
-                TimelineView(.animation(minimumInterval: 1.0 / 20, paused: model.windowUnseen)) { context in
-                    let elapsed = context.date.timeIntervalSince(opened)
-                    // Automatic shows each style in turn.
-                    let theme = info.theme ?? Theme.allCases[Int(elapsed / 6) % Theme.allCases.count]
-                    let playful = layout == OverlaySide.playful.rawValue
-                    StylePreview(theme: theme, time: elapsed.truncatingRemainder(dividingBy: Demo.duration),
-                                 maps: maps,
-                                 scale: textSize / BubbleSize.medium.rawValue * (playful ? 0.62 : 1),
-                                 playful: playful, lift: 0.28)
-                        .id("\(font)\(matchSong)\(accentHex)\(sentHex)\(receivedHex)\(wordByWord)\(wordEffects)\(showMaps)\(cameraMotion)\(layout)")
-                        .frame(width: size.width, height: size.height)
-                }
-                .background(Color.black)
-                .clipShape(frame)
-                .overlay(frame.strokeBorder(LinearGradient(colors: [.white.opacity(0.3), .white.opacity(0.06)],
-                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                .shadow(color: .black.opacity(0.55), radius: 30, y: 18)
-                .frame(width: space.size.width, height: space.size.height)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(info.name).font(.system(size: 20, weight: .bold))
-                Text(info.blurb).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)).lineLimit(2)
-                Spacer(minLength: 8)
+            HStack(spacing: 8) {
+                Text(info.name).font(.system(size: 13, weight: .semibold))
                 if info.theme != nil {
                     Button { togglePin(info.id) } label: {
-                        Image(systemName: isPinned(info.id) ? "pin.fill" : "pin")
-                            .frame(width: 30, height: 30)
-                            .background(Circle().fill(Color.white.opacity(isPinned(info.id) ? 0.22 : 0.1)))
+                        Image(systemName: isPinned(info.id) ? "pin.fill" : "pin").font(.system(size: 11))
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(Color.white.opacity(isPinned(info.id) ? 0.22 : 0)))
+                            .contentShape(Circle())
                     }
                     .buttonStyle(PressStyle())
                     .help("Keep this style first in the menu bar")
                     .accessibilityLabel(isPinned(info.id) ? "Unpin this style" : "Pin this style")
                 }
             }
+            .padding(.leading, 14).padding(.trailing, 6).frame(height: 34)
+            .glass(Capsule())
+            .help(info.blurb)
+            Spacer(minLength: 0)
+            HStack(spacing: 2) {
+                ForEach([Page.look, .settings, .song], id: \.self) { item in
+                    let on = page == item
+                    Button { open(on ? .styles : item) } label: {
+                        Text(item.rawValue).font(.system(size: 12, weight: .semibold)).fixedSize()
+                            .foregroundStyle(on ? Color.black : Color.white)
+                            .padding(.horizontal, 12).frame(height: 28)
+                            .background(Capsule().fill(Color.white.opacity(on ? 0.92 : 0)))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(3)
+            .glass(Capsule())
         }
-        .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 14)
-        .frame(maxWidth: .infinity)
+        // Clear of the window's own buttons; the panel's side is kept free below this row.
+        .padding(.leading, 70)
+        .padding(.trailing, -panelRoom)
     }
 
-    // MARK: - Now playing
+    private var dock: some View {
+        HStack(spacing: 4) {
+            ForEach(StyleInfo.all) { style in
+                let on = selected == style.id
+                Button { choose(style) } label: {
+                    Image(systemName: MenuPanel.symbol(style.theme)).font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(on ? Color.black : Color.white)
+                        .frame(width: 44, height: 36)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.white.opacity(on ? 0.94 : 0.08)))
+                        .overlay(alignment: .bottom) {
+                            if isPinned(style.id) {
+                                Circle().fill(on ? Color.black : Color.white).frame(width: 3, height: 3).padding(.bottom, 3)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .help(style.name)
+                .accessibilityLabel(style.name)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .contextMenu {
+                    if style.theme != nil {
+                        Button(isPinned(style.id) ? "Unpin from menu bar" : "Pin in menu bar") { togglePin(style.id) }
+                    }
+                }
+            }
+        }
+        .padding(6)
+        .glass(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
 
     private var nowPlaying: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
             Group {
                 if let cover = model.artwork?.image {
                     Image(nsImage: cover).resizable()
                 } else {
-                    Color.white.opacity(0.08).overlay(Image(systemName: "music.note"))
+                    Color.white.opacity(0.08).overlay(Image(systemName: "music.note").font(.system(size: 12)))
                 }
             }
-            .frame(width: 40, height: 40)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.track?.title ?? "Nothing playing").font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text(model.track?.artist ?? "Play a song in Spotify or Music")
-                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+            .frame(width: 34, height: 34)
+            .clipShape(Circle())
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.track?.title ?? "Nothing playing").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Text(model.track?.artist ?? "Play a song to begin")
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
             }
-            .frame(maxWidth: 220, alignment: .leading)
-            HStack(spacing: 2) {
+            .frame(width: 170, alignment: .leading)
+            HStack(spacing: 0) {
                 control("backward.fill", "Previous song", .previous)
                 control(model.isPlaying ? "pause.fill" : "play.fill", model.isPlaying ? "Pause" : "Play", .playPause)
                 control("forward.fill", "Next song", .next)
             }
             .disabled(model.track == nil || model.isDemo)
             .opacity(model.track == nil || model.isDemo ? 0.35 : 1)
-            Spacer(minLength: 0)
             PlayerDots(model: model)
             activeButton
         }
-        .padding(.horizontal, 18).frame(height: 64)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
+        .padding(.leading, 6).padding(.trailing, 6).frame(height: 46)
+        .glass(Capsule())
     }
 
     private func control(_ symbol: String, _ name: String, _ command: PlayerCommand) -> some View {
         Button { model.control(command) } label: {
-            Image(systemName: symbol).font(.system(size: 14)).frame(width: 32, height: 30).contentShape(Rectangle())
+            Image(systemName: symbol).font(.system(size: 13)).frame(width: 30, height: 30).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(name)
@@ -324,17 +307,16 @@ struct GalleryView: View {
     /// Turns the lyrics on and off.
     private var activeButton: some View {
         Button { hidden.toggle(); surfaces.refresh() } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "power").font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(hidden ? Color.white.opacity(0.6) : Color.green)
-                Text(hidden ? "Lyrics off" : "Lyrics on").font(.system(size: 13, weight: .semibold))
-            }
-            .frame(width: 112, height: 32)
-            .background(Capsule().fill(hidden ? Color.white.opacity(0.1) : Color.green.opacity(0.18)))
+            Image(systemName: "power").font(.system(size: 13, weight: .bold))
+            .frame(width: 44, height: 34)
+            // White when on, like the other filled controls.
+            .foregroundStyle(hidden ? Color.white : Color.black)
+            .background(Capsule().fill(Color.white.opacity(hidden ? 0.1 : 0.92)))
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
         .help(hidden ? "Click to show the lyrics" : "Click to hide the lyrics")
+        .accessibilityLabel(hidden ? "Lyrics off" : "Lyrics on")
     }
 
     // MARK: - Choosing

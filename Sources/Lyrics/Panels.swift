@@ -265,6 +265,7 @@ struct PlayerDots: View {
                 Button { showing = player } label: {
                     // The app's own icon, gray until it is open, with its state as a small mark.
                     PlayerIcon(player: player)
+                        .scaleEffect(0.8)
                         .saturation(isOpen(player) ? 1 : 0)
                         .opacity(isOpen(player) ? 1 : 0.5)
                         .overlay(alignment: .bottomTrailing) {
@@ -278,8 +279,9 @@ struct PlayerDots: View {
                                     .offset(x: 3, y: 2)
                             }
                         }
-                        .frame(width: 36, height: 32)
-                        .contentShape(Rectangle())
+                        .frame(width: 44, height: 32)
+                        .background(Capsule().fill(Color.white.opacity(0.1)))
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(PressStyle())
                 .help("\(player.rawValue): \(state(player))")
@@ -302,7 +304,7 @@ struct PlayerDots: View {
     private func isDenied(_ player: Player) -> Bool { model.phase == .denied(player.rawValue) }
 
     private func color(_ player: Player) -> Color {
-        isDenied(player) ? .red : isFollowed(player) ? .green : isOpen(player) ? .yellow : .gray
+        isDenied(player) ? .red : isFollowed(player) ? Color(white: 0.2) : Color(white: 0.65)
     }
 
     private func state(_ player: Player) -> String {

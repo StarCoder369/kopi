@@ -3,7 +3,7 @@ import MapKit
 import LyricsCore
 
 /// A detailed map of one neighborhood and a loop of real streets through it.
-struct WalkMap {
+struct WalkMap: @unchecked Sendable {
     /// In map points; the picture is square.
     static let side: CGFloat = 1600
 
@@ -78,7 +78,7 @@ struct WalkMap {
         }
         var whole = CGRect(origin: .zero, size: options.size)
         guard let image = snapshot.image.cgImage(forProposedRect: &whole, context: nil, hints: nil) else { return nil }
-        return WalkMap(image: image, loop: loop + loop.prefix(1))
+        return WalkMap(image: WalkMaps.ready(image), loop: loop + loop.prefix(1))
     }
 }
 
@@ -88,7 +88,7 @@ final class WalkMaps: ObservableObject {
     @Published private(set) var maps: [String: WalkMap] = [:]
     private var asked: Set<String> = []
 
-    private struct Saved: Codable {
+    private struct Saved: Codable, Sendable {
         var name: String
         var loop: [CGPoint]
     }
@@ -96,16 +96,37 @@ final class WalkMaps: ObservableObject {
     private static let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("local.lyrics.overlay/walks", isDirectory: true)
 
-    /// Maps fetched before are there from the start: the map service often refuses new requests.
+    /// Maps fetched before are read back at launch, since the map service often refuses new
+    /// requests. Reading and unpacking the pictures happens off the main thread.
     private init() {
-        let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? []
-        for file in files where file.pathExtension == "json" {
+        let folder = Self.folder
+        Task {
+            let found = await Task.detached(priority: .userInitiated) { Self.saved(in: folder) }.value
+            for (name, map) in found where maps[name] == nil { maps[name] = map }
+        }
+    }
+
+    /// The picture redrawn in the screen's own pixel format, so showing it converts nothing.
+    nonisolated static func ready(_ image: CGImage) -> CGImage {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                                          | CGBitmapInfo.byteOrder32Little.rawValue) else { return image }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage() ?? image
+    }
+
+    private nonisolated static func saved(in folder: URL) -> [(String, WalkMap)] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "json" }.compactMap { file in
+            let picture = file.deletingPathExtension().appendingPathExtension("png")
             guard let data = try? Data(contentsOf: file),
                   let saved = try? JSONDecoder().decode(Saved.self, from: data),
-                  let source = CGImageSourceCreateWithURL(file.deletingPathExtension()
-                      .appendingPathExtension("png") as CFURL, nil),
-                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
-            maps[saved.name] = WalkMap(image: image, loop: saved.loop)
+                  let source = CGImageSourceCreateWithURL(picture as CFURL, nil),
+                  let image = CGImageSourceCreateImageAtIndex(
+                    source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
+            return (saved.name, WalkMap(image: ready(image), loop: saved.loop))
         }
     }
 
