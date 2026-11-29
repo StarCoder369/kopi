@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>kopi: lyrics across your Mac's screen</title>
-<meta name="description" content="A free Mac menu bar app that shows synced, animated lyrics for Spotify and Apple Music on your desktop and lock screen.">
+<title>kopi: lyrics across your screen</title>
+<meta name="description" content="A free app that shows synced, animated lyrics for Spotify and Apple Music on your desktop. For Mac, with an early Windows version.">
 <link rel="icon" href="icon.png">
 <link rel="preload" as="image" href="media/messages.jpg">
 <link rel="stylesheet" href="style.css">
@@ -25,9 +25,11 @@
     <p class="sung" data-sing="When the saints go marching in."></p>
     <div class="actions">
       <a class="button solid download" href="https://github.com/amnotpopichu/kopi/releases/latest">Download for Mac</a>
-      <a class="button" href="#songs">Scroll to play</a>
+      <a class="button windows" href="https://github.com/amnotpopichu/kopi/releases/download/windows-v0.1.0/kopi_0.1.0_x64-setup.exe">Download for Windows</a>
     </div>
     <p class="small need">Free. macOS 14.2 or later, Apple silicon.</p>
+    <p class="small">Windows 10 or 11: an early test version.</p>
+    <a class="scroll small" href="#songs">Scroll to play</a>
   </section>
 
   <!-- Scrolling through this section moves through the clips, as if the page were the playhead. -->
@@ -51,7 +53,7 @@
     </div>
   </section>
 
-  <section class="facts" aria-label="What kopi does">
+  <section class="facts" aria-label="What kopi does on a Mac">
     <article><h3>Follows your player</h3><p>Spotify or Apple Music. Press play and kopi finds the song's timed lyrics.</p></article>
     <article><h3>Stays out of the way</h3><p>Clicks pass through the words. They leave when the music stops.</p></article>
     <article><h3>On your lock screen</h3><p>Per display. It relies on a private macOS feature that an update could break.</p></article>
@@ -62,8 +64,12 @@
 
   <section class="install" id="install" aria-labelledby="install-title">
     <h2 id="install-title">Press play.</h2>
-    <div class="actions"><a class="button solid download" href="https://github.com/amnotpopichu/kopi/releases/latest">Download for Mac</a></div>
+    <div class="actions">
+      <a class="button solid download" href="https://github.com/amnotpopichu/kopi/releases/latest">Download for Mac</a>
+      <a class="button windows" href="https://github.com/amnotpopichu/kopi/releases/download/windows-v0.1.0/kopi_0.1.0_x64-setup.exe">Download for Windows</a>
+    </div>
     <p class="small need">Free. macOS 14.2 or later, Apple silicon.</p>
+    <p class="small">Windows 10 or 11: an early test version.</p>
     <p class="or" id="cli-label">Or install from Terminal</p>
     <div class="command">
       <code id="command">curl -fsSL https://raw.githubusercontent.com/amnotpopichu/kopi/main/site/install.sh | zsh</code>
@@ -78,6 +84,8 @@
       <dd>kopi is not notarized by Apple. If you download the disk image, open kopi once, then choose Open Anyway under System Settings, Privacy &amp; Security. The Terminal install skips that warning, so only use it if you trust the code.</dd>
       <dt>Permissions</dt>
       <dd>macOS asks to let kopi read your music player, and to listen to the player's audio so the motion can follow the beat. You can turn listening off.</dd>
+      <dt>The Windows version</dt>
+      <dd>An early test version with a desktop overlay and three styles: Messages, Cut sheet and Ring around. The rest of this page describes the Mac app. It is built and checked automatically but has not been tried on a Windows PC yet. It is not signed, so Windows may warn you: choose More info, then Run anyway, only if you trust the code. It sends the song's title, artist, album and length to LRCLIB to find lyrics.</dd>
       <dt>What leaves your Mac</dt>
       <dd>To find lyrics and tempo, kopi sends the song's title, artist or player ID to lyric and music data services. Cover art comes from your player or Spotify, and map styles ask Apple Maps for pictures. There is no account and no analytics.</dd>
     </dl>

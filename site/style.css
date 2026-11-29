@@ -28,6 +28,10 @@ h1 { font-size: clamp(104px, 24vw, 300px); line-height: .92; letter-spacing: -.0
 .button.solid { background: var(--ink); color: var(--ground); border-color: transparent; }
 .button:active, #copy:active { transform: scale(.97); }
 .need { margin-top: 18px; }
+.scroll { margin-top: 26px; padding: 10px 14px; text-underline-offset: 4px; }
+/* A Windows visitor sees their download first, filled in. */
+.for-windows .windows { order: -1; background: var(--ink); color: var(--ground); border-color: transparent; }
+.for-windows .button.solid { background: var(--raised); color: var(--ink); border-color: var(--line); }
 
 .player { height: 700vh; position: relative; }
 .sticky { position: sticky; top: 0; height: 100svh; display: grid; grid-template-rows: 1fr auto auto; gap: 18px;
@@ -73,7 +77,11 @@ dt { font-weight: 600; margin-bottom: 4px; }
 dd { color: var(--soft); margin-bottom: 24px; }
 footer { border-top: 1px solid var(--line); padding: 32px 22px 48px; text-align: center; font-size: 14px; color: var(--soft); }
 
-@media (hover: hover) and (pointer: fine) { .button:not(.solid):hover { background: #1b1b20; } }
+@media (hover: hover) and (pointer: fine) {
+  .button:not(.solid):hover { background: #1b1b20; }
+  .for-windows .windows:hover { background: var(--ink); }
+  .for-windows .button.solid:hover { background: #1b1b20; }
+}
 @media (max-width: 760px) {
   .facts { grid-template-columns: 1fr; }
   .songbar span { display: none; }

@@ -168,6 +168,8 @@ copy.addEventListener("click", async () => {
   setTimeout(() => { copy.textContent = "Copy"; }, 1800);
 });
 
+if (/Windows/.test(navigator.userAgent)) document.documentElement.classList.add("for-windows");
+
 // Points the buttons straight at the newest disk image; without this they open the release page.
 fetch("https://api.github.com/repos/amnotpopichu/kopi/releases/latest")
   .then((response) => (response.ok ? response.json() : Promise.reject()))
