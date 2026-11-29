@@ -2,7 +2,7 @@
 
 hiya this is kopi, a free open source lyrics display inspired by [verci](https://www.verci.xyz). yes this is built with ai, but hopefully it isnt low quality slop, and is rather a usable high quality app. if ur interested in technical or more details, find it at [kopi-lyrics.vercel.app](https://kopi-lyrics.vercel.app) or read below for some ai descriptions :D
 
-**Download:** [Mac](https://github.com/amnotpopichu/kopi/releases/latest) · [Windows (early test)](https://github.com/amnotpopichu/kopi/releases/tag/windows-v0.1.0)
+**Download:** [Mac](https://github.com/amnotpopichu/kopi/releases/latest) · [Windows (early test)](https://github.com/amnotpopichu/kopi/releases/tag/windows-v0.2.0)
 
 | | |
 |---|---|
