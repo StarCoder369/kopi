@@ -4,6 +4,9 @@
 // No console window beside the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::sync::Mutex;
+use std::time::Duration;
+
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
@@ -31,6 +34,13 @@ const STYLES: [(&str, &str); 10] = [
 const SHORTCUTS: [(&str, &str); 3] =
     [("ctrl+alt+l", "toggle"), ("ctrl+alt+n", "next"), ("ctrl+alt+e", "edge")];
 
+/// The display chosen for the lyrics. Empty means the main one.
+#[derive(Default)]
+struct Display(Mutex<String>);
+
+/// How often the overlay is checked against the displays and the taskbar.
+const PLACEMENT_CHECK: Duration = Duration::from_secs(2);
+
 #[tauri::command(async)]
 fn now_playing() -> Result<Option<kopi_media::Track>, String> {
     kopi_media::now_playing()
@@ -55,15 +65,25 @@ fn monitors(app: AppHandle) -> Result<Vec<String>, String> {
 /// Puts the overlay on the named display, or the main one.
 #[tauri::command]
 fn set_display(app: AppHandle, name: String) -> Result<(), String> {
-    place_overlay(&app, &name).map_err(|error| error.to_string())
+    *app.state::<Display>().0.lock().expect("the display name") = name;
+    place_overlay(&app).map_err(|error| error.to_string())
 }
 
-fn place_overlay(app: &AppHandle, name: &str) -> tauri::Result<()> {
+/// Whether the app window is in front, for the overlay to ask once it is listening.
+#[tauri::command]
+fn app_in_front(app: AppHandle) -> bool {
+    app.get_webview_window("main").is_some_and(|window| {
+        window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false)
+    })
+}
+
+fn place_overlay(app: &AppHandle) -> tauri::Result<()> {
+    let name = app.state::<Display>().0.lock().expect("the display name").clone();
     let Some(window) = app.get_webview_window("overlay") else { return Ok(()) };
     let named = app
         .available_monitors()?
         .into_iter()
-        .find(|monitor| monitor.name().is_some_and(|n| n == name));
+        .find(|monitor| monitor.name().is_some_and(|n| *n == name));
     let monitor = match named {
         Some(monitor) => Some(monitor),
         None => app.primary_monitor()?,
@@ -72,12 +92,16 @@ fn place_overlay(app: &AppHandle, name: &str) -> tauri::Result<()> {
         // Only the working area: the taskbar and kopi's tray icon always stay in view, so there
         // is always a way to turn lyrics off.
         let area = monitor.work_area();
-        window.set_position(area.position)?;
+        if window.outer_position()? != area.position {
+            window.set_position(area.position)?;
+        }
         // One pixel short, in case the area is the whole screen: a window covering all of it is
         // treated as a full-screen app, which silences notifications.
         let mut size = area.size;
         size.height = size.height.saturating_sub(1);
-        window.set_size(size)?;
+        if window.inner_size()? != size {
+            window.set_size(size)?;
+        }
     }
     Ok(())
 }
@@ -155,9 +179,10 @@ fn main() {
         .plugin(tauri_plugin_autostart::Builder::new().args([HIDDEN]).build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
+        .manage(Display::default())
         .invoke_handler(tauri::generate_handler![
             now_playing, cover, control, monitors, set_display, set_shortcuts, autostart, set_autostart,
-            version, open_downloads, step_aside
+            version, open_downloads, step_aside, app_in_front
         ])
         .on_window_event(|window, event| {
             if window.label() != "main" {
@@ -179,10 +204,18 @@ fn main() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
-            place_overlay(&handle, "")?;
+            place_overlay(&handle)?;
             let overlay = app.get_webview_window("overlay").expect("the overlay window");
             overlay.set_ignore_cursor_events(true)?;
             overlay.show()?;
+
+            // Displays are unplugged and resized, and the taskbar moves, with no event to say so.
+            let watched = handle.clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(PLACEMENT_CHECK);
+                // A display caught mid-change is tried again at the next check.
+                let _ = place_overlay(&watched);
+            });
 
             let mut styles = Vec::new();
             for (id, name) in STYLES {

@@ -276,6 +276,10 @@ for (const button of document.querySelectorAll('[data-panel]')) {
 }
 $('close').addEventListener('click', () => showPanel(null));
 
+// A button clicked with the mouse lets go of the keyboard, so Space and the arrows keep working.
+// One reached with the keyboard keeps it.
+addEventListener('click', event => { if (event.detail > 0) event.target.closest('button')?.blur(); });
+
 addEventListener('keydown', event => {
   if (event.key === 'Escape') showPanel(null);
   else if (event.target.closest('button, input')) return;

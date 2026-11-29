@@ -4,15 +4,23 @@ import { playbackClock } from './clock.js';
 import { lyricsFor } from './lyrics.js';
 import { PLAIN_HUE, coverHue } from './palette.js';
 
+const UNREACHABLE = 'Could not reach the lyrics service';
+
 export const keyOf = track => (track ? `${track.title}\u0000${track.artist}` : '');
 const seconds = () => performance.now() / 1000;
+/** Seconds before asking the lyrics service again after it could not be reached. */
+const RETRY = 10;
+/** Lengths further apart than this, in seconds, are different recordings (as in lyrics.js). */
+const SAME_LENGTH = 3;
 
-export function player(invoke, changed = () => {}) {
+export function player(invoke, changed = () => {}, { lookUp = lyricsFor, now = seconds } = {}) {
   const clock = playbackClock();
   const answers = new Map();
+  /** The newest lookup: the length it asked about, and when to try again if it failed. */
+  let asked = { duration: 0, retryAt: Infinity }, ticket = 0;
   const state = { track: null, lyrics: null, hue: PLAIN_HUE, cover: null, message: '', since: 0,
-                  position: () => clock.position(seconds()), get playing() { return clock.playing; } };
-  const say = message => { state.message = message; state.since = seconds(); changed(); };
+                  position: () => clock.position(now()), get playing() { return clock.playing; } };
+  const say = message => { state.message = message; state.since = now(); changed(); };
 
   /** Windows can be a moment late with a new cover, so it is read twice. */
   function colorFrom(track, key) {
@@ -30,39 +38,63 @@ export function player(invoke, changed = () => {}) {
     }
   }
 
-  async function follow(next) {
+  /** Looks up lyrics without holding up the player: pauses, skips and seeks are still followed. */
+  async function find(track) {
+    const key = keyOf(track), mine = ++ticket;
+    asked = { duration: track.duration, retryAt: Infinity };
+    try {
+      const known = answers.get(key);
+      const answer = known && Math.abs(known.duration - track.duration) <= SAME_LENGTH
+        ? known.answer : await lookUp(track);
+      answers.set(key, { duration: track.duration, answer });
+      // The song, or its reported length, may have changed while waiting.
+      if (mine !== ticket) return;
+      if (answer.lines) { state.lyrics = song(answer.lines); say(''); } else say(answer.message);
+    } catch {
+      if (mine !== ticket) return;
+      asked.retryAt = now() + RETRY;
+      // Said once, so a retry does not keep putting the message back on the desktop.
+      if (state.message !== UNREACHABLE) say(UNREACHABLE);
+    }
+  }
+
+  function follow(next) {
     const key = keyOf(next), fresh = key !== keyOf(state.track);
     const wasPlaying = clock.playing;
     state.track = next;
     if (!next) {
+      ticket += 1;
       state.lyrics = null;
-      clock.report(0, seconds(), false, true);
+      clock.report(0, now(), false, true);
       if (fresh) say('');
       return;
     }
-    clock.report(next.position, seconds(), next.playing, fresh);
-    if (!fresh) { if (wasPlaying !== next.playing) changed(); return; }
-    state.lyrics = null;
-    state.hue = PLAIN_HUE;
-    state.cover = null;
-    colorFrom(next, key);
-    say('Looking for lyrics');
-    try {
-      const answer = answers.get(key) ?? await lyricsFor(next);
-      answers.set(key, answer);
-      // The song may have changed while waiting.
-      if (keyOf(state.track) !== key) return;
-      if (answer.lines) { state.lyrics = song(answer.lines); say(''); } else say(answer.message);
-    } catch {
-      if (keyOf(state.track) === key) say('Could not reach the lyrics service');
+    clock.report(next.position, now(), next.playing, fresh);
+    if (fresh) {
+      state.lyrics = null;
+      state.hue = PLAIN_HUE;
+      state.cover = null;
+      colorFrom(next, key);
+      say('Looking for lyrics');
+      find(next);
+      return;
+    }
+    if (wasPlaying !== next.playing) changed();
+    // Windows can report a new song with the last song's length for a moment.
+    if (Math.abs(next.duration - asked.duration) > SAME_LENGTH) {
+      state.lyrics = null;
+      say('Looking for lyrics');
+      find(next);
+    } else if (next.playing && now() >= asked.retryAt) {
+      find(next);
     }
   }
 
   async function poll() {
-    try { await follow(await invoke('now_playing')); }
+    try { follow(await invoke('now_playing')); }
     catch (error) { say(`Could not read the music player: ${error}`); }
     setTimeout(poll, 700);
   }
 
-  return { state, poll, follow, sinceMessage: () => seconds() - state.since };
+  return { state, poll, follow, sinceMessage: () => now() - state.since };
 }

@@ -31,9 +31,11 @@ export function chosenStyle(settings, lyrics) {
 const FILLS = new Set(['river', 'cut']);
 
 export function drawStage(context, { lyrics, time, width, height, hue, settings, onDesktop, clear = [0, 0], card }) {
-  const alpha = presence(lyrics, time + LEAD);
-  if (alpha <= 0) return;
   const style = chosenStyle(settings, lyrics);
+  const here = presence(lyrics, time + LEAD);
+  // Messages clears itself in pauses, and has a song card and typing dots to show before a line.
+  const alpha = style.id === 'messages' ? 1 : here;
+  if (alpha <= 0) return;
   const color = settings.matchSong ? hue : settings.accentHue;
   const punch = reduced?.matches ? 0 : lyrics.punch;
   useFont(settings.font);
@@ -63,7 +65,11 @@ export function drawStage(context, { lyrics, time, width, height, hue, settings,
   draw(context, { track: lyrics, time, width, height: tall, hue: color, punch, beat, onDesktop, card,
                   effects: settings.wordEffects && !reduced?.matches, options: settings });
   context.restore();
-  if (onDesktop && settings.edgeLight) edgeLight(context, { lyrics, time, width, height, hue: color, punch });
+  if (onDesktop && settings.edgeLight && here > 0) {
+    // The edge light leaves through a pause even when the style stays.
+    context.globalAlpha = clamp(here);
+    edgeLight(context, { lyrics, time, width, height, hue: color, punch });
+  }
   context.restore();
   return singing(lyrics, time);
 }

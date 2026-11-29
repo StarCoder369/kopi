@@ -2,9 +2,12 @@
 import { parse } from './lrc.js';
 
 const BASE = 'https://lrclib.net/api/';
+/** A request still unanswered after this long has failed. */
+const PATIENCE = 10_000;
 
 async function ask(path, query, request) {
-  const reply = await request(`${BASE}${path}?${new URLSearchParams(query)}`);
+  const reply = await request(`${BASE}${path}?${new URLSearchParams(query)}`,
+                              { signal: AbortSignal.timeout(PATIENCE) });
   if (reply.status === 404) return null;
   if (!reply.ok) throw new Error(`LRCLIB answered ${reply.status}`);
   return reply.json();

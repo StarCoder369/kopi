@@ -267,11 +267,12 @@ struct MapWalkView: View {
             let until = index + 1 < lines.count ? lines[index + 1][0].start : begun + Self.stride
             let length = max(0.9, min(Self.stride, until - begun))
             // A line that comes early takes over from wherever the last stride had got to.
+            // Worked out from the start of the walk, so quick lines never make the dot leap.
             var from = 0.0
-            if index > first {
-                let before = lines[index - 1][0].start
-                let was = max(0.9, min(Self.stride, begun - before))
-                from = Double(index - first - 1) + Ease.inOut((begun - before) / was)
+            for earlier in first..<index {
+                let started = lines[earlier][0].start, next = lines[earlier + 1][0].start
+                let was = max(0.9, min(Self.stride, next - started))
+                from += (Double(earlier - first + 1) - from) * Ease.inOut((next - started) / was)
             }
             let to = Double(index - first + 1)
             return (from + (to - from) * Ease.inOut((time + Pop.lead - begun) / length)) / Double(Self.stridesPerTrip)

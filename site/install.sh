@@ -51,7 +51,11 @@ main() {
   # Copied beside the old one first, so a failed copy leaves the working app in place.
   rm -rf "$dest/Kopi.app.new"
   ditto "$work/volume/Kopi.app" "$dest/Kopi.app.new" || fail "could not copy into $dest."
-  pkill -x kopi 2>/dev/null || true
+  # A running copy has to quit first, or opening the new one only brings the old one forward.
+  # The process is named Kopi, and the match is case-sensitive. A trial install leaves it alone.
+  if [[ -z ${KOPI_DEST:-} ]] && pkill -x Kopi 2>/dev/null; then
+    repeat 50; do pgrep -x Kopi >/dev/null || break; sleep 0.1; done
+  fi
   rm -rf "$dest/Kopi.app"
   mv "$dest/Kopi.app.new" "$dest/Kopi.app"
   print "Installed $dest/Kopi.app"

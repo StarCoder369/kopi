@@ -4,6 +4,7 @@ import { parse } from '../ui/core/lrc.js';
 import { song, presence, visible } from '../ui/core/timeline.js';
 import { playbackClock } from '../ui/core/clock.js';
 import { lyricsFor } from '../ui/core/lyrics.js';
+import { player } from '../ui/core/player.js';
 import { accentHue } from '../ui/core/palette.js';
 import { effectFor, automaticStyle, intensity } from '../ui/core/effects.js';
 import { read, write, offsetFor, setOffset } from '../ui/core/settings.js';
@@ -140,4 +141,57 @@ test('every style draws every moment of a song', () => {
       }
     }
   }
+});
+
+const playing = (title, changes) => ({ player: 'Spotify', title, artist: 'Folders', album: '', duration: 200,
+                                       position: 1, playing: true, ...changes });
+const found = { lines: parse('[00:05.00]paper kites', 200) };
+const settle = () => new Promise(resolve => setImmediate(resolve));
+const quietCover = async () => new ArrayBuffer(0);
+
+test('the player is followed while lyrics are still on their way', async () => {
+  let answer;
+  const music = player(quietCover, () => {}, { lookUp: () => new Promise(resolve => { answer = resolve; }) });
+  assert.equal(music.follow(playing('Kites')), undefined);
+  music.follow(playing('Kites', { position: 90, playing: false }));
+  assert.equal(music.state.playing, false);
+  assert.equal(music.state.position(), 90);
+  answer(found);
+  await settle();
+  assert.equal(music.state.lyrics.bubbles.length, 1);
+});
+
+test('lyrics are asked for again after the service could not be reached', async () => {
+  let time = 0, asked = 0;
+  const music = player(quietCover, () => {}, { now: () => time, lookUp: async () => {
+    asked += 1;
+    if (asked === 1) throw new Error('offline');
+    return found;
+  } });
+  music.follow(playing('Kites'));
+  await settle();
+  assert.equal(music.state.message, 'Could not reach the lyrics service');
+  time = 5;
+  music.follow(playing('Kites', { position: 6 }));
+  assert.equal(asked, 1);
+  time = 11;
+  music.follow(playing('Kites', { position: 12 }));
+  await settle();
+  assert.equal(asked, 2);
+  assert.ok(music.state.lyrics);
+});
+
+test('a corrected song length is looked up again', async () => {
+  const lengths = [];
+  const music = player(quietCover, () => {}, { lookUp: async track => {
+    lengths.push(track.duration);
+    return track.duration === 200 ? found : { message: 'No lyrics found' };
+  } });
+  music.follow(playing('Kites', { duration: 340 }));
+  await settle();
+  music.follow(playing('Kites'));
+  await settle();
+  music.follow(playing('Kites'));
+  assert.deepEqual(lengths, [340, 200]);
+  assert.ok(music.state.lyrics);
 });
