@@ -29,15 +29,16 @@ public struct LyricsStore: Sendable {
     public func lyrics(for track: Track, useTapped: Bool = false) async throws -> LyricsResult {
         // The user's own timing beats every source.
         if useTapped, let own = TimingStore().lines(for: track) { return .synced(own, .tapped) }
+        // Both are asked at once, so a song without word timing is not waited on twice.
+        async let fallback = attempt { try await fromLRCLIB(track) }
         let words = await WordSources().answer(for: track)
         if let found = words.timed { return .synced(found.lines, found.source) }
 
         var lrclib = LyricsResult.notFound
         var failure: Error?
-        do {
-            lrclib = try await fromLRCLIB(track)
-        } catch {
-            failure = error
+        switch await fallback {
+        case .success(let answer): lrclib = answer
+        case .failure(let error): failure = error
         }
         if case .synced = lrclib { return lrclib }
         // NetEase's line timing covers many small releases that LRCLIB lacks.
@@ -47,6 +48,10 @@ public struct LyricsStore: Sendable {
         }
         if let failure { throw failure }
         return lrclib
+    }
+
+    private func attempt<T: Sendable>(_ work: @Sendable () async throws -> T) async -> Result<T, Error> {
+        do { return .success(try await work()) } catch { return .failure(error) }
     }
 
     /// Drops lines naming writers and producers, which NetEase puts among the lyrics.

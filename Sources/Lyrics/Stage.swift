@@ -19,6 +19,8 @@ enum SongStyle {
 struct LiveStage: View {
     @ObservedObject var model: AppModel
     var overlay: Bool
+    /// Drawn above the lock screen: no dark backdrop, and desktop reasons to hide do not apply.
+    var onLockScreen = false
     @AppStorage("wordByWord") private var wordByWord = true
     @AppStorage("showMaps") private var showMaps = true
     @AppStorage("textSize") private var textSize = BubbleSize.medium.rawValue
@@ -27,6 +29,7 @@ struct LiveStage: View {
     @AppStorage("cameraMotion") private var cameraMotion = true
     @AppStorage("hideWhenQuiet") private var hideWhenQuiet = true
     @AppStorage("darkStage") private var darkStage = true
+    @Environment(\.accessibilityReduceMotion) private var still
     // Watched so a change in the look redraws even while paused.
     @AppStorage("font") private var font = ""
     @AppStorage("matchSong") private var matchSong = true
@@ -42,7 +45,8 @@ struct LiveStage: View {
         if overlay {
             // Nothing sits on the desktop while no music plays.
             // Also out of the way while the user is tapping or using the Kopi window.
-            let quiet = model.isTapping || model.isBrowsing || (hideWhenQuiet && !model.isPlaying)
+            let quiet = onLockScreen ? !model.isPlaying
+                : model.isTapping || model.isBrowsing || (hideWhenQuiet && !model.isPlaying)
             stage
                 .opacity(quiet ? 0 : 1)
                 .animation(.easeInOut(duration: 0.4), value: quiet)
@@ -64,19 +68,23 @@ struct LiveStage: View {
         if case .ready(let timeline) = model.phase, model.theme != .messages {
             ThemeScene(theme: model.theme, words: model.words, timeline: timeline, track: model.track,
                        accent: SongStyle.accent(model.track), tempo: model.features.tempo, time: time,
-                       heard: heard, punch: model.punch, maps: model.maps, darken: overlay && darkStage)
+                       heard: heard, punch: model.punch, maps: model.maps, // A dark backdrop on the lock screen would hide the password field.
+                       darken: overlay && darkStage && !onLockScreen)
+        } else if model.theme != .messages {
+            // Other styles say what they are waiting for in a small plain label, not a message.
+            StatusPill(phase: model.phase)
         } else {
-            // Messages, and the status notices for every theme.
             ChatThreadView(track: model.track, features: model.features, phase: model.phase,
                            time: time, overlay: overlay,
-                           wordByWord: wordByWord, maps: model.maps, showMaps: showMaps,
+                           wordByWord: wordByWord, maps: model.maps, showMaps: showMaps && !still,
                            textSize: textSize,
                            // A centered thread sits higher, toward the middle of the screen.
                            lift: side == OverlaySide.center.rawValue ? 0.22 : 0.08,
                            spread: side == OverlaySide.spread.rawValue,
                            edge: side == OverlaySide.left.rawValue ? .leading
                                : side == OverlaySide.center.rawValue ? .center : .trailing,
-                           heard: heard, wordEffects: wordEffects, cameraMotion: cameraMotion, punch: model.punch,
+                           heard: heard, wordEffects: wordEffects && !still, cameraMotion: cameraMotion && !still,
+                           punch: still ? 0 : model.punch,
                            heardTempo: model.listener.tempo(),
                            playful: overlay && side == OverlaySide.playful.rawValue,
                            cover: model.artwork?.image)
@@ -84,16 +92,51 @@ struct LiveStage: View {
     }
 }
 
+/// What a style is waiting for, low in the middle of the screen.
+struct StatusPill: View {
+    var phase: AppModel.Phase
+
+    private var text: String? {
+        switch phase {
+        case .loading: "Looking for lyrics"
+        case .message(let text): text
+        case .denied(let player): "Allow Kopi to read \(player): System Settings > Privacy & Security > Automation"
+        case .idle, .ready: nil
+        }
+    }
+
+    var body: some View {
+        VStack {
+            Spacer()
+            if let text {
+                HStack(spacing: 8) {
+                    if phase == .loading { Image(systemName: "waveform") }
+                    Text(text).multilineTextAlignment(.center)
+                }
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.white.opacity(0.9))
+                .padding(.horizontal, 16).padding(.vertical, 9)
+                .background(Capsule().fill(Color.black.opacity(0.55)))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                .padding(.bottom, 120)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 struct LiveEdgeLight: View {
     @ObservedObject var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 20, paused: !model.isPlaying)) { context in
             let time = model.position(at: context.date)
             let line = model.words.index(at: time).map { model.words.stars[$0].word.start }
-            EdgeLight(accent: SongStyle.accent(model.track), tempo: model.features.tempo,
-                      lineStart: line, time: time,
-                      heard: model.listener.pulse(at: context.date), punch: model.punch)
+            // With less motion the light holds one steady glow.
+            EdgeLight(accent: SongStyle.accent(model.track), tempo: still ? nil : model.features.tempo,
+                      lineStart: still ? nil : line, time: still ? 0 : time,
+                      heard: still ? nil : model.listener.pulse(at: context.date), punch: still ? 0 : model.punch)
         }
         // Nothing glows while music is paused or absent.
         .opacity(model.isPlaying && !model.isBrowsing && !model.isTapping ? 1 : 0)

@@ -2,17 +2,13 @@ import SwiftUI
 import LyricsCore
 
 enum Page: String, CaseIterable {
-    case styles = "Styles", size = "Size", font = "Font", screen = "Screen"
-    case colors = "Colors", effects = "Effects", song = "This song"
+    case styles = "Styles", look = "Look", settings = "Settings", song = "This song"
 
     var title: String {
         switch self {
         case .styles: "Styles"
-        case .size: "Lyric size"
-        case .font: "Typeface"
-        case .screen: "On your screen"
-        case .colors: "Colors"
-        case .effects: "Effects"
+        case .look: "Look"
+        case .settings: "Settings"
         case .song: "This song"
         }
     }
@@ -20,11 +16,8 @@ enum Page: String, CaseIterable {
     var blurb: String {
         switch self {
         case .styles: ""
-        case .size: "How large the words are drawn."
-        case .font: "One typeface for every style."
-        case .screen: "Where the lyrics sit and when they show."
-        case .colors: "Bubbles, type, stars and light."
-        case .effects: "How lively the words are."
+        case .look: "Size, layout, effects, colors and typeface."
+        case .settings: "Screens, lock screen, beats and keyboard shortcuts."
         case .song: "Settings and status for what is playing."
         }
     }
@@ -32,104 +25,84 @@ enum Page: String, CaseIterable {
     var colors: [Color] {
         func c(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
         return switch self {
-        case .styles, .size: [c(0.012, 0.035, 0.09), c(0.09, 0.28, 0.62), c(0.55, 0.76, 1)]
-        case .font: [c(0.05, 0.035, 0.02), c(0.45, 0.27, 0.1), c(1, 0.82, 0.55)]
-        case .screen: [c(0.008, 0.05, 0.065), c(0.05, 0.34, 0.45), c(0.55, 0.9, 0.95)]
-        case .colors: [c(0.06, 0.012, 0.07), c(0.42, 0.1, 0.5), c(1, 0.55, 0.75)]
-        case .effects: [c(0.07, 0.02, 0.012), c(0.58, 0.17, 0.08), c(1, 0.72, 0.38)]
+        case .styles: [c(0.012, 0.035, 0.09), c(0.09, 0.28, 0.62), c(0.55, 0.76, 1)]
+        case .look: [c(0.06, 0.012, 0.07), c(0.42, 0.1, 0.5), c(1, 0.55, 0.75)]
+        case .settings: [c(0.008, 0.05, 0.065), c(0.05, 0.34, 0.45), c(0.55, 0.9, 0.95)]
         case .song: [c(0.008, 0.055, 0.04), c(0.05, 0.38, 0.24), c(0.65, 0.95, 0.6)]
         }
     }
 }
 
-/// A setting's own page: a large live preview beside its controls.
-struct DetailPage: View {
+extension Notification.Name {
+    /// Asks the open window to show a page; the object is the `Page`.
+    static let showKopiPage = Notification.Name("kopi.showPage")
+}
+
+/// The panel beside the screen holding one page of controls.
+struct Inspector: View {
     var page: Page
     @ObservedObject var model: AppModel
     let surfaces: Surfaces
-    var maps: [String: MapScene]
-
-    @Environment(\.controlActiveState) private var activity
-    @State private var opened = Date()
-
-    // Watched so the preview redraws as soon as anything changes.
-    @AppStorage("theme") private var theme = ""
-    @AppStorage("layout") private var layout = OverlaySide.playful.rawValue
-    @AppStorage("textSize") private var textSize = BubbleSize.medium.rawValue
-    @AppStorage("font") private var font = ""
-    @AppStorage("matchSong") private var matchSong = true
-    @AppStorage("accentHex") private var accentHex = ""
-    @AppStorage("sentHex") private var sentHex = ""
-    @AppStorage("receivedHex") private var receivedHex = ""
-    @AppStorage("wordByWord") private var wordByWord = true
-    @AppStorage("wordEffects") private var wordEffects = true
-    @AppStorage("showMaps") private var showMaps = true
-    @AppStorage("cameraMotion") private var cameraMotion = true
+    var keys: HotKeys?
+    var close: () -> Void
 
     var body: some View {
-        ZStack {
-            Backdrop(colors: page.colors, fadesOut: true)
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(page.title).font(.system(size: 38, weight: .bold, design: .serif))
-                        .shadow(color: .black.opacity(0.5), radius: 10, y: 4)
-                    Text(page.blurb).font(.system(size: 14)).foregroundStyle(.white.opacity(0.72))
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(page.title).font(.system(size: 17, weight: .bold))
+                Spacer()
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
+                        .frame(width: 28, height: 28).background(Circle().fill(Color.white.opacity(0.1)))
                 }
-                HStack(alignment: .top, spacing: 22) {
-                    preview
-                    ScrollView {
-                        controls
-                            .padding(18)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .glass(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            .padding(.bottom, 12)
-                    }
-                    .scrollIndicators(.never)
-                    .frame(width: 400)
-                }
+                .buttonStyle(PressStyle())
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel("Close \(page.title)")
             }
-            .padding(.horizontal, 40).padding(.top, 76).padding(.bottom, 20)
+            .padding(.horizontal, 18).padding(.top, 20).padding(.bottom, 12)
+            ScrollView {
+                controls.padding(.horizontal, 14).padding(.bottom, 16)
+            }
+            .scrollIndicators(.never)
         }
+        .frame(width: 340)
+        .background(Color.black.opacity(0.28))
+        .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.07)).frame(width: 1) }
         .id(page)
-    }
-
-    private var preview: some View {
-        let shown = Theme(rawValue: theme) ?? .messages
-        let playful = layout == OverlaySide.playful.rawValue
-        // The size is passed down explicitly so the theme knows how much room it has.
-        return GeometryReader { space in
-            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: activity == .inactive)) { context in
-                StylePreview(theme: shown,
-                             // Resting on a busy moment while another app is in front.
-                             time: activity == .inactive ? 14.8
-                                 : context.date.timeIntervalSince(opened).truncatingRemainder(dividingBy: Demo.duration),
-                             maps: maps, scale: textSize / BubbleSize.medium.rawValue * (playful ? 0.62 : 1),
-                             playful: playful, lift: 0.3)
-                    .id("\(font)\(matchSong)\(accentHex)\(sentHex)\(receivedHex)\(wordByWord)\(wordEffects)\(showMaps)\(cameraMotion)\(layout)")
-                    .shadow(color: .black.opacity(0.45), radius: 20, y: 14)
-                    .frame(width: space.size.width, height: space.size.height)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.opacity(0.35))
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .strokeBorder(LinearGradient(colors: [.white.opacity(0.25), .white.opacity(0.05)],
-                                         startPoint: .top, endPoint: .bottom), lineWidth: 1))
-        .shadow(color: .black.opacity(0.4), radius: 24, y: 14)
     }
 
     @ViewBuilder
     private var controls: some View {
-        switch page {
-        case .styles: EmptyView()
-        case .size: SizePanel()
-        case .font: FontPanel()
-        case .screen: ScreenPanel(surfaces: surfaces)
-        case .colors: ColorPanel()
-        case .effects: EffectsPanel(model: model, surfaces: surfaces)
-        case .song: SongPanel(model: model)
+        VStack(alignment: .leading, spacing: 14) {
+            switch page {
+            case .styles: EmptyView()
+            case .look:
+                section("Size") { SizePanel() }
+                section("Layout and light") { LayoutPanel(surfaces: surfaces) }
+                section("Effects") { EffectsPanel() }
+                section("Colors") { ColorPanel() }
+                section("Typeface") { FontPanel() }
+            case .settings:
+                section("On your screen") { ScreenPanel(surfaces: surfaces) }
+                section("Beats") { BeatsPanel(model: model) }
+                if let keys = AppDelegate.current?.hotKeys ?? keys {
+                    section("Keyboard shortcuts") { ShortcutsPanel(keys: keys) }
+                }
+            case .song:
+                section("") { SongPanel(model: model) }
+            }
         }
+    }
+
+    private func section<Content: View>(_ name: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !name.isEmpty { Text(name).font(.system(size: 13, weight: .bold)) }
+            content()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // A quiet fill, not glass: these sit on the panel rather than float above it.
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.055)))
     }
 }
 

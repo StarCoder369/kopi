@@ -2,7 +2,7 @@ import SwiftUI
 import ServiceManagement
 import LyricsCore
 
-/// The panel under the menu bar icon: what is playing and the things you change mid-song.
+/// The panel under the menu bar icon: the song, playback, styles and the switches used mid-song.
 struct MenuPanel: View {
     @ObservedObject var model: AppModel
     let delegate: AppDelegate
@@ -11,66 +11,126 @@ struct MenuPanel: View {
     @AppStorage("theme") private var theme = ""
     @AppStorage("pinned") private var pinned = ""
     @AppStorage("edgeLight") private var edgeLight = true
+    @AppStorage("showMaps") private var showMaps = true
+    @AppStorage("wordEffects") private var wordEffects = true
     @AppStorage("wordTiming") private var wordTiming = false
+    @AppStorage("lockScreen") private var lockScreen = false
+    @AppStorage("keepAwake") private var keepAwake = false
     @State private var atLogin = SMAppService.mainApp.status == .enabled
     @State private var loginProblem: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            nowPlaying
-            transport
-            Divider()
+        VStack(spacing: 12) {
+            player
             styles
-            Toggle("Show lyrics", isOn: Binding(get: { !hidden }, set: { hidden = !$0; delegate.surfaces.refresh() }))
-            Toggle("Edge light", isOn: $edgeLight)
-            Toggle("Open Kopi at login", isOn: Binding(get: { atLogin }, set: setLogin))
+            switches
+            if model.track != nil, !model.isDemo { song }
             if let loginProblem { Text(loginProblem).font(.caption).foregroundStyle(.secondary) }
-            if wordTiming {
-                Button("Time this song by tapping…") { delegate.showTapping() }
-                    .disabled(model.source == nil || model.isDemo)
-            }
-            if case .denied = model.phase {
-                Button("Open Automation settings") { AppDelegate.openAutomationSettings() }
-            }
-            Divider()
-            HStack {
-                Button("Open Kopi") { delegate.showControls() }.keyboardShortcut("o")
-                Spacer()
-                Button("Quit") { AppDelegate.quit(model) }.keyboardShortcut("q")
-            }
+            footer
         }
-        .toggleStyle(.switch)
-        .controlSize(.small)
         .padding(14)
-        .frame(width: 300)
+        .frame(width: 340)
+        .background { backdrop }
+        .preferredColorScheme(.dark)
         .onChange(of: theme) { model.chooseTheme() }
         .onChange(of: edgeLight) { delegate.surfaces.refresh() }
     }
 
-    private var nowPlaying: some View {
-        HStack(spacing: 10) {
-            Group {
-                if let cover = model.artwork?.image {
-                    Image(nsImage: cover).resizable()
-                } else {
-                    RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.1))
-                        .overlay(Image(systemName: "music.note").foregroundStyle(.secondary))
-                }
+    /// The cover, blurred and darkened, so the panel takes on the color of the song.
+    private var backdrop: some View {
+        ZStack {
+            Color(red: 0.045, green: 0.05, blue: 0.08)
+            if let cover = model.artwork?.image {
+                Image(nsImage: cover).resizable().scaledToFill().blur(radius: 50).opacity(0.55)
+            } else {
+                RadialGradient(colors: [Color(red: 0.13, green: 0.3, blue: 0.62).opacity(0.7), .clear],
+                               center: .topTrailing, startRadius: 0, endRadius: 320)
             }
-            .frame(width: 52, height: 52)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.track?.title ?? "Nothing playing").font(.headline).lineLimit(1)
-                Text(model.track?.artist ?? "Play a song in Spotify or Music")
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.65)], startPoint: .top, endPoint: .bottom)
+            Grain().opacity(0.14)
+        }
+        .clipped()
+    }
+
+    // MARK: - Song and playback
+
+    private var player: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                Group {
+                    if let cover = model.artwork?.image {
+                        Image(nsImage: cover).resizable()
+                    } else {
+                        Color.white.opacity(0.08).overlay(Image(systemName: "music.note").font(.title2))
+                    }
+                }
+                .frame(width: 68, height: 68)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .shadow(color: .black.opacity(0.5), radius: 10, y: 6)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(model.track?.title ?? "Nothing playing").font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    HStack(spacing: 7) {
+                        Text(model.track?.artist ?? "Play a song in Spotify or Music")
+                            .font(.system(size: 12)).foregroundStyle(.white.opacity(0.78)).lineLimit(1)
+                        if !status.isEmpty {
+                            // Raised off the panel so it reads as a badge.
+                            Text(status).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                                .foregroundStyle(.black.opacity(0.85))
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Capsule().fill(LinearGradient(colors: [.white, .white.opacity(0.82)],
+                                                                          startPoint: .top, endPoint: .bottom)))
+                                .shadow(color: .black.opacity(0.45), radius: 6, y: 3)
+                                .layoutPriority(1)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if let track = model.track { progress(track) }
+            HStack(spacing: 34) {
+                control("backward.fill", "Previous song", size: 16, .previous)
+                Button { model.control(.playPause) } label: {
+                    Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 19)).foregroundStyle(.black)
+                        .frame(width: 46, height: 46).background(Circle().fill(.white))
+                }
+                .buttonStyle(LiftStyle(amount: 1.1))
+                .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
+                control("forward.fill", "Next song", size: 16, .next)
+            }
+            .disabled(model.track == nil || model.isDemo)
+            .opacity(model.track == nil || model.isDemo ? 0.35 : 1)
+        }
+    }
+
+    private func progress(_ track: Track) -> some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            let now = max(0, min(track.duration, model.position(at: context.date)))
+            VStack(spacing: 4) {
+                GeometryReader { space in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.18))
+                        Capsule().fill(Color.white).frame(width: space.size.width * now / max(1, track.duration))
+                    }
+                }
+                .frame(height: 4)
+                HStack {
+                    Text(clock(now))
+                    Spacer()
+                    Text(clock(track.duration))
+                }
+                .font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.72))
             }
         }
     }
 
+    private func clock(_ seconds: Double) -> String {
+        String(format: "%d:%02d", Int(seconds) / 60, Int(seconds) % 60)
+    }
+
     private var status: String {
         switch model.phase {
-        case .ready: model.source.map { "Lyrics: \($0.rawValue)" } ?? "Lyrics ready"
+        case .ready: model.source.map { "\($0.timesWords ? "Word" : "Line") timing" } ?? "Lyrics ready"
         case .loading: "Looking for lyrics"
         case .message(let text): text
         case .denied(let player): "\(player) needs permission"
@@ -78,45 +138,177 @@ struct MenuPanel: View {
         }
     }
 
-    private var transport: some View {
-        HStack(spacing: 28) {
-            button("backward.fill", "Previous song", .previous)
-            button(model.isPlaying ? "pause.fill" : "play.fill", model.isPlaying ? "Pause" : "Play", .playPause)
-            button("forward.fill", "Next song", .next)
-        }
-        .frame(maxWidth: .infinity)
-        .disabled(model.track == nil || model.isDemo)
-    }
-
-    private func button(_ symbol: String, _ name: String, _ command: PlayerCommand) -> some View {
+    private func control(_ symbol: String, _ name: String, size: Double, _ command: PlayerCommand) -> some View {
         Button { model.control(command) } label: {
-            Image(systemName: symbol).font(.system(size: 17)).frame(width: 34, height: 28).contentShape(Rectangle())
+            Image(systemName: symbol).font(.system(size: size)).frame(width: 40, height: 32).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiftStyle(amount: 1.18))
         .accessibilityLabel(name)
         .help(name)
     }
 
+    // MARK: - Styles
+
     private var styles: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Picker("Style", selection: $theme) {
-                Text("Automatic (\(model.theme.rawValue))").tag("")
-                ForEach(Theme.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
+        // Pinned styles come first.
+        let pins = Set(pinned.split(separator: "|").map(String.init))
+        let all = StyleInfo.all
+        let ordered = all.filter { $0.theme == nil } + all.filter { $0.theme != nil && pins.contains($0.id) }
+            + all.filter { $0.theme != nil && !pins.contains($0.id) }
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Style").font(.system(size: 11, weight: .semibold))
+                Spacer()
+                Text(theme.isEmpty ? "Automatic: \(model.theme.rawValue)" : theme)
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
             }
-            // Pinned styles are one click away.
-            let names = pinned.split(separator: "|").map(String.init)
-            if !names.isEmpty {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
-                    ForEach(names, id: \.self) { name in
-                        Button { theme = name } label: {
-                            Text(name).font(.caption).lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 5)
-                                .background(RoundedRectangle(cornerRadius: 7)
-                                    .fill(theme == name ? Color.accentColor.opacity(0.35) : Color.primary.opacity(0.08)))
-                        }
-                        .buttonStyle(.plain)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(ordered) { style in swatch(style, pinned: pins.contains(style.id)).id(style.id) }
                     }
+                    .padding(.vertical, 3).padding(.horizontal, 2)
                 }
+                .scrollIndicators(.never)
+                .onAppear { proxy.scrollTo(theme, anchor: .center) }
             }
+        }
+        .card()
+    }
+
+    private func swatch(_ style: StyleInfo, pinned: Bool) -> some View {
+        let on = theme == style.id
+        return Button { theme = style.id } label: {
+            VStack(spacing: 4) {
+                Backdrop(colors: style.colors)
+                    .frame(width: 74, height: 46)
+                    .overlay {
+                        Image(systemName: Self.symbol(style.theme)).font(.system(size: 15, weight: .semibold))
+                            .shadow(color: .black.opacity(0.6), radius: 3)
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if pinned { Image(systemName: "pin.fill").font(.system(size: 8)).padding(4) }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(Color.white.opacity(on ? 0.95 : 0.14), lineWidth: on ? 2 : 1))
+                Text(style.name).font(.system(size: 11, weight: on ? .semibold : .regular))
+                    .lineLimit(1).frame(width: 76)
+                    .foregroundStyle(.white.opacity(on ? 1 : 0.65))
+            }
+        }
+        .buttonStyle(LiftStyle(amount: 1.06))
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    static func symbol(_ theme: Theme?) -> String {
+        guard let theme else { return "wand.and.stars" }
+        return switch theme {
+        case .messages: "bubble.left.and.bubble.right.fill"
+        case .constellation: "sparkles"
+        case .lens: "circle.dashed"
+        case .wall: "square.grid.3x2.fill"
+        case .walk: "map.fill"
+        case .flight: "paperplane.fill"
+        case .orbit: "globe"
+        case .skyline: "road.lanes"
+        }
+    }
+
+    // MARK: - Switches
+
+    private var switches: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 10) {
+            tile("Lyrics", "quote.bubble.fill",
+                 Binding(get: { !hidden }, set: { hidden = !$0; delegate.surfaces.refresh() }))
+            tile("Light", "light.max", $edgeLight)
+            tile("Effects", "sparkles", $wordEffects)
+            tile("Maps", "map.fill", $showMaps)
+            tile("Lock screen", "lock.fill", $lockScreen)
+            tile("Keep awake", "cup.and.saucer.fill",
+                 Binding(get: { keepAwake }, set: { keepAwake = $0; model.listen() }))
+                .help("Keeps the screen on while music plays")
+            tile("At login", "sunrise.fill", Binding(get: { atLogin }, set: setLogin))
+        }
+    }
+
+    private func tile(_ name: String, _ symbol: String, _ on: Binding<Bool>) -> some View {
+        Button {
+            on.wrappedValue.toggle()
+            // Recorded so a switch that does not respond can be told apart from one not pressed.
+            SyncLog.write("menu: \(name) switched \(on.wrappedValue ? "on" : "off")")
+        } label: {
+            VStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
+                    .frame(width: 36, height: 36)
+                    .foregroundStyle(on.wrappedValue ? Color.black : Color.white)
+                    .background(Circle().fill(Color.white.opacity(on.wrappedValue ? 0.95 : 0.13)))
+                Text(name).font(.system(size: 11)).foregroundStyle(.white.opacity(0.8))
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(LiftStyle(amount: 1.08))
+        .accessibilityValue(on.wrappedValue ? "On" : "Off")
+    }
+
+    // MARK: - This song
+
+    private var song: some View {
+        VStack(spacing: 10) {
+            MovementPicker(choice: model.punchChoice) { model.setPunch($0) }
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Lyric timing").font(.system(size: 12, weight: .semibold))
+                    Text(model.offset == 0 ? "As the song has it"
+                         : String(format: "%.1f s %@", abs(model.offset), model.offset > 0 ? "later" : "earlier"))
+                        .font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.65))
+                }
+                Spacer()
+                if model.offset != 0 {
+                    nudge("arrow.counterclockwise", "Reset timing") { model.setOffset(0) }
+                }
+                // One pill, split in two.
+                HStack(spacing: 0) {
+                    nudge("minus", "Show lyrics earlier") { model.setOffset(model.offset - 0.1) }
+                    Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 16)
+                    nudge("plus", "Show lyrics later") { model.setOffset(model.offset + 0.1) }
+                }
+                .background(Capsule().fill(Color.white.opacity(0.13)))
+            }
+            if wordTiming {
+                Button("Time this song by tapping…") { delegate.showTapping() }
+                    .buttonStyle(PanelButton())
+                    .disabled(model.source == nil)
+            }
+        }
+        .card()
+    }
+
+    private func nudge(_ symbol: String, _ name: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .bold))
+                .frame(width: 38, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(name)
+        .help(name)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Button { delegate.showControls() } label: {
+                Label("Open Kopi", systemImage: "macwindow").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PanelButton(prominent: true))
+            .keyboardShortcut("o")
+            if case .denied = model.phase {
+                Button("Fix permission") { AppDelegate.openAutomationSettings() }.buttonStyle(PanelButton())
+            }
+            Button { AppDelegate.quit(model) } label: { Image(systemName: "power") }
+                .buttonStyle(PanelButton())
+                .keyboardShortcut("q")
+                .accessibilityLabel("Quit Kopi")
+                .help("Quit Kopi")
         }
     }
 
@@ -128,5 +320,69 @@ struct MenuPanel: View {
             loginProblem = "macOS refused. Install Kopi in Applications, then try again."
         }
         atLogin = SMAppService.mainApp.status == .enabled
+    }
+}
+
+/// How lively the words are for this song: a track with a white thumb that slides to the choice.
+private struct MovementPicker: View {
+    var choice: Double
+    var pick: (Double) -> Void
+    @Namespace private var thumb
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    private static let options: [(name: String, value: Double)] = [
+        ("Auto", -1), ("Calm", 0.08), ("Medium", 0.5), ("Intense", 1),
+    ]
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Self.options, id: \.value) { option in
+                let on = choice == option.value
+                Button { pick(option.value) } label: {
+                    Text(option.name).font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(on ? Color.black : Color.white.opacity(0.8))
+                        .frame(maxWidth: .infinity).frame(height: 28)
+                        .background {
+                            if on {
+                                Capsule().fill(Color.white)
+                                    .shadow(color: .black.opacity(0.4), radius: 5, y: 2)
+                                    .matchedGeometryEffect(id: "thumb", in: thumb)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(Color.black.opacity(0.35)))
+        .animation(still ? nil : .spring(response: 0.3, dampingFraction: 1), value: choice)
+    }
+}
+
+private extension View {
+    /// A slightly lifted group.
+    func card() -> some View {
+        padding(10)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(LinearGradient(colors: [.white.opacity(0.2), .white.opacity(0.04)],
+                                             startPoint: .top, endPoint: .bottom), lineWidth: 1))
+    }
+}
+
+/// A capsule button on glass; the prominent one is solid white.
+private struct PanelButton: ButtonStyle {
+    var prominent = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(prominent ? Color.black : Color.white)
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(Capsule().fill(Color.white.opacity(prominent ? 0.95 : 0.13)))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
     }
 }

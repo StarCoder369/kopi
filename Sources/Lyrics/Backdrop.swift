@@ -90,6 +90,16 @@ extension View {
     }
 }
 
+/// Answers a press at once by dipping.
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .animation(.spring(response: 0.2, dampingFraction: 1), value: configuration.isPressed)
+    }
+}
+
 /// Lifts slightly under the pointer and presses in when clicked.
 struct LiftStyle: ButtonStyle {
     var amount = 1.03

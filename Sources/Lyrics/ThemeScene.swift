@@ -15,6 +15,9 @@ struct ThemeScene: View {
     var maps: [String: MapScene]
     /// Darkens what is behind the type styles, so thin lines and small words read.
     var darken = false
+    /// Draws the still version whatever the system setting, for checking it.
+    var forceStill = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var input: SceneInput {
         let beat = (heard ?? Beat.pulse(at: time, tempo: tempo)) * timeline.singing(at: time)
@@ -27,7 +30,8 @@ struct ThemeScene: View {
                 Color.black.opacity(0.84)
             }
             // Drawn on the graphics chip, which handles big moving lettering far better than the processor.
-            if theme.drawsOnGPU { scene.drawingGroup() } else { scene }
+            if reduceMotion || forceStill { StillLyrics(input: input) }
+            else if theme.drawsOnGPU { scene.drawingGroup() } else { scene }
         }
     }
 
@@ -35,21 +39,14 @@ struct ThemeScene: View {
     private var scene: some View {
         switch theme {
         case .messages: EmptyView()
-        case .kinetic: KineticView(words: words, accent: accent, tempo: tempo, time: time, heard: heard, punch: punch)
         case .constellation:
             ConstellationView(words: words, accent: accent, tempo: tempo, time: time, heard: heard, punch: punch)
         case .lens: LensStackView(input: input)
         case .wall: WordWallView(input: input)
-        case .terminal: TerminalView(input: input)
-        case .tree: VineView(input: input)
-        case .web: SilkWebView(input: input)
-        case .notices: NotificationsView(input: input, title: track?.artist ?? "Kopi")
-        case .payments: PayDayView(input: input, artist: track?.artist ?? "the artist")
-        case .walk: MapWalkView(input: input, maps: maps, tempo: tempo)
+        case .walk: MapWalkView(input: input)
         case .flight: FlightView(input: input)
-        case .tunnel: TunnelView(input: input)
         case .orbit: OrbitView(input: input)
-        case .skyline: SkylineView(input: input)
+        case .skyline: NightDriveView(input: input)
         }
     }
 }

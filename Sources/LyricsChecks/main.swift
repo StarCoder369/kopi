@@ -133,7 +133,7 @@ check(Bounce.arrival(0) == 0 && Bounce.arrival(2) == 1 && Bounce.arrival(0.25) >
 
 let sky = LRCParser.parse("[00:01.00]stars in the night sky\n[00:05.00]the moon and stars", trackDuration: 10)
 check(Theme.automatic(features: SongFeatures(), lines: sky) == .constellation, "sky songs get constellations")
-check([.kinetic, .lens].contains(Theme.automatic(features: SongFeatures(tempo: 150, energy: 0.95), lines: Demo.lines)), "loud songs get kinetic type")
+check([.flight, .lens].contains(Theme.automatic(features: SongFeatures(tempo: 150, energy: 0.95), lines: Demo.lines)), "loud songs get kinetic type")
 check(Theme.automatic(features: SongFeatures(tempo: 90), lines: Demo.lines) == .messages, "others get messages")
 let track = WordTrack(lines: Demo.lines)
 check(track.words.count == Demo.lines.flatMap(\.words).count, "every word kept")
@@ -259,8 +259,8 @@ check(view(times[6] - 0.25, times).range > Flight.distance + 2, "pulls out mid f
 var uneven: [Double] = [], clock0 = 0.5
 for i in 0..<60 { clock0 += [0.03, 0.09, 0.2, 0.45, 1.3, 2.5][i % 6]; uneven.append(clock0) }
 let grouped = Flight.stops(uneven)
-check(grouped.words.count == uneven.count && zip(grouped.times, grouped.times.dropFirst()).allSatisfy { $1 - $0 >= Flight.crowd },
-      "crowded words share a stop")
+check(grouped.words.count == uneven.count && zip(grouped.times, grouped.times.dropFirst()).allSatisfy { $1 - $0 >= Flight.hold },
+      "words gather into phrases held long enough")
 let unevenArrivals = Flight.arrivals(grouped.times)
 var worstStep = 0.0, worstTurn = 0.0
 var previous = view(0, unevenArrivals)
@@ -273,7 +273,25 @@ for frame in 1...Int((clock0 + 2) * 240) {
 }
 // At 240 samples a second, even the fastest whip moves well under this per sample.
 check(zip(unevenArrivals, grouped.times).allSatisfy { $0 - $1 <= Flight.lag + 0.01 }, "camera never falls behind")
+check((1...6).map { Flight.move(into: $0) } == [.right, .drop, .deeper, .drop, .left, .deeper]
+      && Flight.station(2).point.y > Flight.station(1).point.y, "moves go across, down and deeper")
 check(worstStep < 0.6 && worstTurn < 0.1, "camera never jumps (step \(String(format: "%.2f", worstStep)), turn \(String(format: "%.3f", worstTurn)))")
+
+let combo = Shortcut(keyCode: 37, modifiers: Shortcut.command | Shortcut.option, key: "L")
+check(combo.label == "⌥⌘L" && combo.isUsable, "shortcut written like a menu")
+check(!Shortcut(keyCode: 37, modifiers: Shortcut.shift, key: "L").isUsable
+      && Shortcut(keyCode: 96, modifiers: 0, key: "F5").isUsable, "plain letters refused, function keys allowed")
+check(Shortcut.name(keyCode: 49, characters: " ") == "Space" && Shortcut.name(keyCode: 37, characters: "l") == "L", "key names")
+let scratchName = "kopi-check-shortcuts"
+UserDefaults.standard.removePersistentDomain(forName: scratchName)
+let shortcuts = ShortcutStore(defaults: UserDefaults(suiteName: scratchName)!)
+shortcuts.set(combo, for: .lyrics)
+check(shortcuts.shortcut(for: .lyrics) == combo && shortcuts.shortcut(for: .maps) == nil, "shortcut saved")
+shortcuts.set(combo, for: .maps)
+check(shortcuts.shortcut(for: .maps) == combo && shortcuts.shortcut(for: .lyrics) == nil, "keys move to the newest action")
+shortcuts.set(nil, for: .maps)
+check(shortcuts.shortcut(for: .maps) == nil, "shortcut removed")
+UserDefaults.standard.removePersistentDomain(forName: scratchName)
 
 // Optional network check: LyricsChecks <title> <artist> <seconds> [spotify id]. Prints no lyrics.
 let args = Array(CommandLine.arguments.dropFirst())

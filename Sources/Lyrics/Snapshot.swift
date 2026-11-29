@@ -67,30 +67,6 @@ enum Snapshot {
            let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
             try? png.write(to: folder.appendingPathComponent("pop.png"))
         }
-        // The full-screen themes at a few moments.
-        let words = WordTrack(lines: Demo.lines)
-        let accent = SongStyle.accent(Demo.track)
-        let grid = VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                ForEach([4.95, 5.12, 6.0], id: \.self) { moment in
-                    KineticView(words: words, accent: accent, tempo: 100, time: moment)
-                        .frame(width: 520, height: 330)
-                        .background(Color(red: 0.2, green: 0.25, blue: 0.3))
-                        .overlay(EdgeLight(accent: accent, tempo: 100, lineStart: 4, time: moment))
-                }
-            }
-            HStack(spacing: 8) {
-                ForEach([2.4, 6.3, 9.0], id: \.self) { moment in
-                    ConstellationView(words: words, accent: accent, tempo: 100, time: moment)
-                        .frame(width: 520, height: 330)
-                        .background(Color(red: 0.2, green: 0.25, blue: 0.3))
-                }
-            }
-        }
-        if let image = ImageRenderer(content: grid).cgImage,
-           let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
-            try? png.write(to: folder.appendingPathComponent("themes.png"))
-        }
         // The spread layout on a wide screen, and the gallery pieces.
         let wide = ChatThreadView(track: Demo.track, features: Demo.features, phase: .ready(timeline),
                                   time: 14.8, overlay: true, maps: maps, textSize: 24, lift: 0.08, spread: true)
@@ -145,7 +121,7 @@ enum Snapshot {
         let wait = LRCParser.parse("[00:01.00]wait one more hour\n[00:04.00]we fly into the night\n[00:08.00]stay with me forever",
                                    trackDuration: 14)
         let pink = Color(red: 0.86, green: 0.38, blue: 0.5)
-        let newThemes: [Theme] = [.lens, .wall, .terminal, .tree, .web, .notices, .payments, .walk]
+        let newThemes: [Theme] = [.lens, .wall, .walk]
         let sheet = VStack(spacing: 6) {
             ForEach(newThemes, id: \.self) { theme in
                 HStack(spacing: 6) {
@@ -163,6 +139,41 @@ enum Snapshot {
         if let image = ImageRenderer(content: sheet).cgImage,
            let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
             try? png.write(to: folder.appendingPathComponent("newthemes.png"))
+        }
+        if let opening = Places.opening {
+            // One try is enough here; the stand-in map is drawn if it fails.
+            Task { await WalkMaps.shared.load(opening) }
+            try? await Task.sleep(for: .seconds(8))
+        }
+        print("walk maps ready: \(WalkMaps.shared.maps.keys.sorted())")
+        let rebuilt = VStack(spacing: 6) {
+            ForEach([Theme.skyline, .walk], id: \.self) { theme in
+                HStack(spacing: 6) {
+                    ForEach([1.5, 4.6, 7.3], id: \.self) { moment in
+                        ThemeScene(theme: theme, words: WordTrack(lines: Demo.lines), timeline: ChatTimeline(lines: Demo.lines),
+                                   track: Demo.track, accent: Color(red: 0.35, green: 0.6, blue: 1), tempo: 100,
+                                   time: moment, punch: 0.75, maps: [:], darken: true)
+                            .frame(width: 735, height: 478).background(Color.black).clipped()
+                            .environment(\.colorScheme, .dark)
+                    }
+                }
+            }
+        }
+        if let image = ImageRenderer(content: rebuilt).cgImage,
+           let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+            try? png.write(to: folder.appendingPathComponent("rebuilt.png"))
+        }
+        let calm = HStack(spacing: 6) {
+            ForEach([Theme.flight, .skyline, .walk], id: \.self) { theme in
+                ThemeScene(theme: theme, words: WordTrack(lines: Demo.lines), timeline: ChatTimeline(lines: Demo.lines),
+                           track: Demo.track, accent: Color(red: 0.35, green: 0.6, blue: 1), tempo: 100,
+                           time: 4.6, punch: 0.75, maps: [:], darken: true, forceStill: true)
+                    .frame(width: 520, height: 320).background(Color.black)
+            }
+        }
+        if let image = ImageRenderer(content: calm).cgImage,
+           let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+            try? png.write(to: folder.appendingPathComponent("still.png"))
         }
         let flights = VStack(spacing: 6) {
             ForEach([[1.4, 2.18, 2.3, 2.5], [3.0, 5.2, 5.32, 6.2]], id: \.self) { row in
@@ -183,7 +194,7 @@ enum Snapshot {
             try? png.write(to: folder.appendingPathComponent("flight.png"))
         }
         let depth = VStack(spacing: 6) {
-            ForEach([Theme.tunnel, .orbit, .skyline], id: \.self) { theme in
+            ForEach([Theme.orbit, .skyline], id: \.self) { theme in
                 HStack(spacing: 6) {
                     ForEach([2.2, 5.45, 6.6, 9.6], id: \.self) { moment in
                         ThemeScene(theme: theme, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait),
@@ -200,8 +211,12 @@ enum Snapshot {
            let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
             try? png.write(to: folder.appendingPathComponent("depth.png"))
         }
+        let menuModel = AppModel()
+        menuModel.setDemo(true)
+        await shoot(MenuPanel(model: menuModel, delegate: AppDelegate()), size: NSSize(width: 320, height: 440),
+                    to: folder.appendingPathComponent("menu.png"))
         await gallery(to: folder.appendingPathComponent("gallery.png"))
-        for page in [Page.screen, .font, .effects] {
+        for page in [Page.look, .settings, .song] {
             await gallery(to: folder.appendingPathComponent("page-\(page.rawValue).png"), page: page)
         }
         // The overlay, over a stand-in desktop.

@@ -16,7 +16,7 @@ struct EdgeLight: View {
         // Calm songs get a slow breath instead of flashes.
         let breath = 0.06 * sin(time * 0.9) * (1 - punch)
         let hits = 0.45 * (heard ?? Beat.pulse(at: time, tempo: tempo)) + 0.4 * flare
-        let strength = min(1, 0.2 + 0.08 * punch + breath + hits * punch * punch)
+        let strength = min(1, 0.42 + 0.08 * punch + breath + hits * punch * punch)
         // The gradients never change; only their overall strength does, which is cheap to redraw.
         EdgeGlow(accent: accent)
             .equatable()

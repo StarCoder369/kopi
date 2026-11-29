@@ -22,10 +22,14 @@ struct ConstellationView: View {
 
             // A dark patch so thin lines read over any desktop.
             context.opacity = fade
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .radialGradient(
-                Gradient(colors: [Color(red: 0.02, green: 0.03, blue: 0.12).opacity(0.82), .clear]),
-                center: CGPoint(x: size.width / 2, y: size.height / 2),
-                startRadius: 0, endRadius: max(size.width, size.height) * 0.58))
+            // An oval that has faded out before it reaches any edge.
+            var patch = context
+            patch.translateBy(x: size.width / 2, y: size.height / 2)
+            patch.scaleBy(x: size.width / 2, y: size.height / 2)
+            patch.fill(Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2)), with: .radialGradient(
+                Gradient(colors: [Color(red: 0.02, green: 0.03, blue: 0.12).opacity(0.82),
+                                  Color(red: 0.02, green: 0.03, blue: 0.12).opacity(0.55), .clear]),
+                center: .zero, startRadius: 0, endRadius: 1))
 
             // Faint twinkling background.
             for i in 0..<70 {

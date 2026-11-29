@@ -81,6 +81,27 @@ actor PlayerBridge {
         _ = try? event.sendEvent(options: [.waitForReply], timeout: 2)
     }
 
+    /// The song after the current one, so its lyrics can be fetched early. Only Music tells: the
+    /// next track of the playing playlist, when shuffle is off. Spotify shares no queue this way.
+    func upcoming(_ player: Player) -> Track? {
+        guard player == .music,
+              (try? get("pShE", from: player))?.booleanValue == false,
+              let index = (try? get("pidx", of: specifier("pTrk"), from: player))?.int32Value else { return nil }
+        let record = NSAppleEventDescriptor.record()
+        record.setDescriptor(NSAppleEventDescriptor(typeCode: code("cTrk")), forKeyword: code("want"))
+        record.setDescriptor(NSAppleEventDescriptor(enumCode: code("indx")), forKeyword: code("form"))
+        record.setDescriptor(NSAppleEventDescriptor(int32: index + 1), forKeyword: code("seld"))
+        record.setDescriptor(specifier("pPla"), forKeyword: code("from"))
+        guard let next = record.coerce(toDescriptorType: code("obj ")) else { return nil }
+        func text(_ property: String) -> String? {
+            (try? get(property, of: next, from: player))?.stringValue
+        }
+        guard let id = text("pDID"), let title = text("pnam"), !title.isEmpty,
+              let duration = (try? get("pDur", of: next, from: player))?.doubleValue, duration > 0 else { return nil }
+        return Track(id: "\(player.rawValue):\(id)", title: title, artist: text("pArt") ?? "",
+                     album: text("pAlb") ?? "", duration: duration, spotifyID: nil, bpmTag: nil)
+    }
+
     private func playback(of player: Player) throws -> Playback {
         let state = try get("pPlS", from: player).enumCodeValue
         // 'kPSS' is stopped.

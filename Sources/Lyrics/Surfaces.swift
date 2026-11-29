@@ -51,6 +51,7 @@ final class Surfaces {
     func refresh() {
         if isHidden || mode != .overlay { overlay?.close(); overlay = nil }
         if isHidden || mode != .window { window?.orderOut(nil) }
+        // The edge light has its own switch, so it works with lyrics hidden too.
         refreshLight()
         guard !isHidden else { return }
         if mode == .overlay { showOverlay() } else { showWindow() }
@@ -87,8 +88,10 @@ final class Surfaces {
     }
 
     private func refreshLight() {
-        guard !isHidden, showsLight else { light?.close(); light = nil; return }
+        guard showsLight else { light?.close(); light = nil; return }
         if light == nil { light = floatingPanel(LiveEdgeLight(model: model)) }
+        // One step above the lyrics, so a style's dark backdrop does not cover the glow.
+        light?.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
         placeOverlay()
         light?.orderFrontRegardless()
     }
@@ -107,13 +110,13 @@ final class Surfaces {
         light?.setFrame(screen.frame, display: true)
         guard let overlay else { return }
         let area = screen.visibleFrame
-        // Styles take the whole screen, over the Dock but under the menu bar.
+        // Styles take the whole screen. They must stay below the Dock's level: Mission Control is
+        // drawn by the Dock, and anything above it covers Mission Control.
+        overlay.level = .floating
         guard model.theme == .messages else {
-            overlay.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
             overlay.setFrame(screen.frame, display: true)
             return
         }
-        overlay.level = .floating
         guard side != .spread, side != .playful else {
             overlay.setFrame(area, display: true)
             return

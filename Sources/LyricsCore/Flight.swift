@@ -1,7 +1,7 @@
 import Foundation
 
-/// A small 3D world for words. Words hang along a path that winds in every direction, and the
-/// camera swings from one to the next: turning, climbing, diving, rolling and circling.
+/// A small 3D world for words. Phrases hang along a path that winds in every direction, and the
+/// camera glides from one to the next, easing in and out, then pushes in while it is sung.
 public enum Flight {
     public struct Point: Equatable, Sendable {
         public var x, y, z: Double
@@ -32,45 +32,73 @@ public enum Flight {
 
     public static let distance = 8.0
 
-    public static func station(_ index: Int) -> Station {
-        let n = Double(index)
-        // Broad, gentle sweeps sideways and up and down while moving onward. Neighbors stay close
-        // enough that a quick hop between them still reads as a camera move.
-        let point = Point(9 * sin(n * 0.57) + 1.5 * sin(n * 1.9), 5 * sin(n * 0.46 + 1) + 1 * cos(n * 1.6),
-                          n * 5.5 + 3 * sin(n * 0.47))
-        return Station(point: point, yaw: 0.62 * sin(n * 1.17) + 0.15 * sin(n * 2.9),
-                       pitch: 0.3 * sin(n * 0.91 + 2))
+    /// How the camera gets from one phrase to the next.
+    public enum Move: Sendable { case right, left, drop, deeper }
+
+    /// A round of moves: across, down, into the distance, down, back across, onward.
+    private static let round: [Move] = [.right, .drop, .deeper, .drop, .left, .deeper]
+
+    /// The move that arrives at a phrase.
+    public static func move(into index: Int) -> Move { round[max(0, index - 1) % round.count] }
+
+    private static func stride(_ move: Move) -> Point {
+        switch move {
+        case .right: Point(14, 0, 1.5)
+        case .left: Point(-14, 0, 1.5)
+        case .drop: Point(0, 13, 0)
+        case .deeper: Point(1.5, 0, 13)
+        }
     }
 
-    /// The camera reaches a word this long after it is sung.
-    public static let lag = 0.22
+    public static func station(_ index: Int) -> Station {
+        let count = max(0, index)
+        let whole = Double(count / round.count)
+        var x = 0.0, y = 0.0, z = 0.0
+        for (position, move) in round.enumerated() {
+            let times = whole + (position < count % round.count ? 1 : 0)
+            let step = stride(move)
+            x += step.x * times
+            y += step.y * times
+            z += step.z * times
+        }
+        // Mostly square on, so moves read as flat motion; a slight turn after going deeper.
+        let turned = count > 0 && move(into: count) == .deeper
+        let n = Double(count)
+        return Station(point: Point(x, y, z), yaw: (turned ? 0.24 : 0.07) * sin(n * 1.7),
+                       pitch: 0.06 * sin(n * 0.91 + 2))
+    }
+
+    /// The camera reaches a phrase this long after it begins.
+    public static let lag = 0.18
     /// It always has at least this long between two arrivals, so it never teleports.
     static let shortest = 0.34
 
-    /// Words sung closer together than this share a stop, stacked one under the other, so the
-    /// camera moves once for a quick phrase instead of lurching after every syllable.
-    public static let crowd = 0.45
-    /// Height between stacked words.
-    public static let line = 2.4
+    /// A phrase stays together at least this long, so the camera moves in unhurried strides.
+    public static let hold = 1.2
+    /// A pause this long between words starts a new phrase.
+    static let breath = 0.7
+    /// A phrase this long moves on as soon as it has been held long enough.
+    static let most = 4
 
-    /// Which stop and which line of it each word takes, and when each stop is first sung.
+    /// Which phrase and which line of it each word takes, and when each phrase begins.
     public static func stops(_ starts: [Double]) -> (words: [(stop: Int, line: Int)], times: [Double]) {
         var words: [(stop: Int, line: Int)] = [], times: [Double] = []
-        var line = 0
+        var line = 0, previous = 0.0
         for start in starts {
-            if let first = times.last, start - first < crowd {
+            if let first = times.last, start - first < hold || (line + 1 < most && start - previous < breath) {
                 line += 1
             } else {
                 times.append(start)
                 line = 0
             }
             words.append((times.count - 1, line))
+            previous = start
         }
         return (words, times)
     }
 
-    /// When the camera gets to each stop.
-    public static func arrivals(_ starts: [Double]) -> [Double] {
+    /// When the camera gets to each stop. It sets off as the phrase begins and lands `lag` later.
+    public static func arrivals(_ starts: [Double], lag: Double = Flight.lag) -> [Double] {
         var last = -Double.infinity
         return starts.map { start in
             last = max(start + lag, last + shortest)
@@ -94,36 +122,36 @@ public enum Flight {
         let index = max(0, low - 1)
         let begin = departure(index), length = max(0.001, arrivals[index] - begin)
         let p = min(1, max(0, (time - begin) / length))
-        // Long moves whip: slow away, very quick through the middle, soft landing. Short hops use a
-        // gentler curve, since the same whip squeezed into a moment looks like a cut.
-        let whip = p < 0.5 ? 4 * pow(p, 3) : 1 - pow(-2 * p + 2, 3) / 2
-        let glide = p * p * (3 - 2 * p)
-        let sharp = min(1, max(0, (length - 0.4) / 0.5))
-        let eased = glide + (whip - glide) * sharp
-        let to = pose(index, time: time, energy: energy)
+        // Starts and lands with no speed and no jolt.
+        let eased = p * p * p * (p * (p * 6 - 15) + 10)
+        // While resting on a phrase the camera keeps pushing in, until it leaves again.
+        func push(_ i: Int) -> Double { min(1.1, max(0, time - arrivals[i]) * 0.4) * (0.4 + 0.6 * energy) }
+        var to = pose(index, time: time, energy: energy)
+        to.range -= push(index)
         var from = pose(max(0, index - 1), time: time, energy: energy)
-        if index == 0 { from.range += 9 }
+        if index == 0 { from.range += 9 } else { from.range -= push(index - 1) }
         func mix(_ a: Double, _ b: Double) -> Double { a + (b - a) * eased }
 
-        // Mid-flight the camera pulls out, banks into the turn and swings wide. A short hop swings less.
-        let arc = sin(p * .pi) * min(1, length / max(0.001, travel))
-        let side = to.target.x - from.target.x
+        // Mid-flight the camera pulls out, and swings so that near and far things slide apart.
+        let arc = pow(sin(eased * .pi), 2)
+        let side = max(-1, min(1, (to.target.x - from.target.x) / 12))
+        let down = max(-1, min(1, (to.target.y - from.target.y) / 12))
         return Camera(target: .mix(from.target, to.target, eased),
-                      yaw: mix(from.yaw, to.yaw) + arc * 0.4 * energy * sin(Double(index) * 2.4),
-                      pitch: mix(from.pitch, to.pitch) - arc * 0.2 * energy * cos(Double(index) * 1.7),
-                      roll: mix(from.roll, to.roll) - arc * max(-1, min(1, side / 10)) * (0.12 + 0.3 * energy),
-                      range: mix(from.range, to.range) + arc * (1.5 + 4.5 * energy))
+                      yaw: mix(from.yaw, to.yaw) + arc * side * (0.18 + 0.14 * energy),
+                      pitch: mix(from.pitch, to.pitch) + arc * down * (0.12 + 0.1 * energy),
+                      roll: mix(from.roll, to.roll) - arc * side * (0.03 + 0.07 * energy),
+                      range: mix(from.range, to.range) + arc * (2.5 + 2 * energy))
     }
 
-    /// Facing a word, while circling, craning, rolling and breathing in and out around it.
+    /// Facing a phrase, while circling, craning and breathing slowly around it.
     static func pose(_ index: Int, time: Double, energy: Double) -> Camera {
         let station = station(index)
         let amount = 0.3 + 0.7 * energy
         return Camera(target: station.point,
-                      yaw: station.yaw + 0.42 * amount * sin(time * 0.62),
-                      pitch: station.pitch + 0.26 * amount * sin(time * 0.47 + 1.3),
-                      roll: 0.16 * amount * sin(time * 0.39 + 0.4),
-                      range: distance + 1.6 * amount * sin(time * 0.53 + 2))
+                      yaw: station.yaw + 0.26 * amount * sin(time * 0.5),
+                      pitch: station.pitch + 0.14 * amount * sin(time * 0.37 + 1.3),
+                      roll: 0.07 * amount * sin(time * 0.31 + 0.4),
+                      range: distance + 0.8 * amount * sin(time * 0.43 + 2))
     }
 
     /// Screen position (in units of half the view height, from the centre) and size factor.

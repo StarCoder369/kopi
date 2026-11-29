@@ -31,6 +31,8 @@ final class AppModel: ObservableObject {
     @Published var isTapping = false
     /// True while the Kopi window is in front.
     @Published var isBrowsing = false
+    /// True when the Kopi window cannot be seen, so its previews can rest.
+    @Published var windowUnseen = false
     /// Map pictures by place name, filled in as they are drawn.
     @Published private(set) var maps: [String: MapScene] = [:]
 
@@ -118,12 +120,6 @@ final class AppModel: ObservableObject {
         let chosen = Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "")
         let next = chosen ?? Theme.automatic(features: features, lines: lines)
         if theme != next { theme = next }
-        if next == .walk, let timeline = currentTimeline { draw(timeline) }
-    }
-
-    private var currentTimeline: ChatTimeline? {
-        if case .ready(let timeline) = phase { return timeline }
-        return nil
     }
 
     private func show(_ newLines: [LyricLine]) {
@@ -137,9 +133,7 @@ final class AppModel: ObservableObject {
 
     /// Prepares map pictures ahead of the lines that need them.
     private func draw(_ timeline: ChatTimeline) {
-        var places = timeline.bubbles.compactMap(\.place)
-        // A map walk needs a map even when no line calls for one.
-        if places.isEmpty, theme == .walk, let opening = Places.opening { places = [opening] }
+        let places = timeline.bubbles.compactMap(\.place)
         let wanted = places.filter { maps[$0.name] == nil }
         guard !wanted.isEmpty else { return }
         lookups.append(Task {
@@ -332,6 +326,16 @@ final class AppModel: ObservableObject {
                         try? await Task.sleep(for: .seconds(10))
                     }
                 }
+            },
+            Task { [bridge, lyricsStore, featureStore] in
+                // Give the current song's own lookups a head start.
+                try? await Task.sleep(for: .seconds(4))
+                guard !Task.isCancelled, newTrack.id.hasPrefix(Player.music.rawValue + ":"),
+                      let next = await bridge.upcoming(.music) else { return }
+                // The answers land in the cache, ready when that song starts.
+                _ = try? await lyricsStore.lyrics(for: next)
+                _ = await featureStore.features(for: next)
+                SyncLog.write("\(next.id) fetched early")
             },
             Task { [featureStore] in
                 let found = await featureStore.features(for: newTrack)

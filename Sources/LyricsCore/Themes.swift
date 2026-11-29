@@ -2,25 +2,18 @@ import Foundation
 
 public enum Theme: String, CaseIterable, Sendable {
     case messages = "Messages"
-    case kinetic = "Kinetic stack"
     case constellation = "Constellation"
     case lens = "Lens stack"
     case wall = "Word wall"
-    case terminal = "Terminal"
-    case tree = "Growing vine"
-    case web = "Silk web"
-    case notices = "Notifications"
-    case payments = "Pay day"
     case walk = "Map walk"
     case flight = "Fly-through"
-    case tunnel = "Tunnel"
     case orbit = "Orbit"
     case skyline = "Night drive"
 
     /// Styles drawn as one picture each frame.
     public var drawsOnGPU: Bool {
         switch self {
-        case .tunnel, .orbit, .skyline, .tree, .web, .constellation: true
+        case .orbit, .skyline, .constellation: true
         default: false
         }
     }
@@ -28,8 +21,8 @@ public enum Theme: String, CaseIterable, Sendable {
     /// Styles that draw on their own dark stage.
     public var wantsDarkStage: Bool {
         switch self {
-        case .lens, .wall, .terminal, .tree, .web, .flight, .tunnel, .orbit, .skyline: true
-        case .messages, .kinetic, .constellation, .notices, .payments, .walk: false
+        case .lens, .wall, .flight, .orbit, .skyline: true
+        case .messages, .constellation, .walk: false
         }
     }
 
@@ -42,8 +35,8 @@ public enum Theme: String, CaseIterable, Sendable {
         let words = lines.flatMap(\.words)
         let sky = words.filter { skyWords.contains($0.text.lowercased().trimmingCharacters(in: .punctuationCharacters)) }
         if sky.count >= 4 && Double(sky.count) / Double(max(1, words.count)) > 0.015 { return .constellation }
-        // Loud songs alternate between the two big type styles, steadily per song.
-        if Intensity.of(features: features, lines: lines) > 0.75 { return lines.count.isMultiple(of: 2) ? .kinetic : .lens }
+        // Loud songs alternate between two big type styles, steadily per song.
+        if Intensity.of(features: features, lines: lines) > 0.75 { return lines.count.isMultiple(of: 2) ? .flight : .lens }
         return .messages
     }
 }

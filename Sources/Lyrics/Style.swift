@@ -5,6 +5,16 @@ enum LyricFont: String, CaseIterable {
     case system = "System", rounded = "Rounded", serif = "Serif", helvetica = "Helvetica Neue"
     case avenir = "Avenir Next", futura = "Futura", didot = "Didot"
 
+    /// The name people know the typeface by. Raw values stay as saved settings.
+    var title: String {
+        switch self {
+        case .system: "SF Pro"
+        case .rounded: "SF Rounded"
+        case .serif: "New York"
+        default: rawValue
+        }
+    }
+
     func font(_ size: Double, _ weight: Font.Weight = .regular) -> Font {
         switch self {
         case .system: .system(size: size, weight: weight)

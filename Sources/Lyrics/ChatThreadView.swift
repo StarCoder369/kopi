@@ -34,6 +34,8 @@ struct ChatThreadView: View {
     var cover: NSImage?
 
     @Environment(\.colorScheme) private var scheme
+    /// Bubbles then appear in place: no flying in, gliding or popping.
+    @Environment(\.accessibilityReduceMotion) private var still
 
     private var dark: Bool { scheme == .dark }
     /// Everything about a bubble scales from the text size.
@@ -100,7 +102,7 @@ struct ChatThreadView: View {
                         let spot = spot(for: next, in: timeline)
                         typingDots(sent: !next.isReply)
                             .position(x: spot.x * space.size.width, y: spot.y * space.size.height)
-                            .transition(.scale.combined(with: .opacity))
+                            .transition(still ? .opacity : .scale.combined(with: .opacity))
                     }
                 } else {
                     messages.frame(width: textSize * 19)
@@ -108,7 +110,7 @@ struct ChatThreadView: View {
                 }
             }
             .frame(width: space.size.width, height: space.size.height)
-            .animation(.spring(response: 0.7 - 0.25 * punch, dampingFraction: 1 - 0.3 * punch), value: newestID)
+            .animation(still ? nil : .spring(response: 0.7 - 0.25 * punch, dampingFraction: 1 - 0.3 * punch), value: newestID)
         }
     }
 
@@ -124,7 +126,7 @@ struct ChatThreadView: View {
         let size_ = age == 0 ? 1.45 + 0.3 * punch + (cameraMotion ? 0.07 * pulse * punch : 0)
             : max(0.85, 1.28 - 0.16 * Double(age))
         let side = bubble.line.start + Pop.lead
-        let arrived = Bounce.arrival(time - side + 0.02, punch: punch)
+        let arrived = still ? 1 : Bounce.arrival(time - side + 0.02, punch: punch)
 
         // Built in steps: one long chain is too slow for the compiler to check.
         let width: CGFloat = min(unit * 13, size.width * 0.28)
@@ -148,7 +150,7 @@ struct ChatThreadView: View {
             .offset(x: slideX, y: slideY)
             .position(x: spot.x * size.width, y: spot.y * size.height)
             .zIndex(Double(-age))
-            .transition(.scale(scale: 0.6).combined(with: .opacity))
+            .transition(still ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
     }
 
     @ViewBuilder
@@ -189,7 +191,7 @@ struct ChatThreadView: View {
                 .overlay(alignment: .bottom) {
                     VStack(spacing: 0) { messages }
                         // Older bubbles glide up to make room.
-                        .animation(.spring(response: 0.65 - 0.27 * punch, dampingFraction: 1 - 0.28 * punch), value: newestID)
+                        .animation(still ? nil : .spring(response: 0.65 - 0.27 * punch, dampingFraction: 1 - 0.28 * punch), value: newestID)
                         .frame(width: spread ? max(0, space.size.width - 56)
                                : min(space.size.width - 56, textSize * 19))
                         .frame(maxWidth: .infinity,
@@ -250,7 +252,7 @@ struct ChatThreadView: View {
                 VStack(spacing: 0) {
                     messages
                 }
-                .animation(.spring(response: 0.65 - 0.27 * punch, dampingFraction: 1 - 0.28 * punch), value: newestID)
+                .animation(still ? nil : .spring(response: 0.65 - 0.27 * punch, dampingFraction: 1 - 0.28 * punch), value: newestID)
                 .padding([.horizontal, .top], 14)
                 // Room under the newest bubble, so a falling one stays in view.
                 .padding(.bottom, 84)
@@ -330,7 +332,7 @@ struct ChatThreadView: View {
     }
 
     private func landed(_ bubble: Bubble) -> Double {
-        Bounce.arrival(time - bubble.line.start + Pop.lead, punch: punch)
+        still ? 1 : Bounce.arrival(time - bubble.line.start + Pop.lead, punch: punch)
     }
 
     @ViewBuilder

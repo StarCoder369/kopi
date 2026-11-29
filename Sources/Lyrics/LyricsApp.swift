@@ -5,6 +5,12 @@ import LyricsCore
 enum Main {
     @MainActor
     static func main() {
+        // `--lock-selftest` checks the lock screen calls without locking or showing anything.
+        if CommandLine.arguments.contains("--lock-selftest") {
+            _ = NSApplication.shared
+            print(LockScreen.selfTest(model: AppModel()))
+            exit(0)
+        }
         // `Lyrics --snapshot <folder>` renders the demo thread to PNG files and exits.
         let args = CommandLine.arguments
         if let flag = args.firstIndex(of: "--snapshot"), args.count > flag + 1 {
@@ -27,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     static weak var current: AppDelegate?
     let model = AppModel()
     private(set) lazy var surfaces = Surfaces(model: model)
+    private var lockScreen: LockScreen?
+    let hotKeys = HotKeys()
     private var controls: NSWindow?
     private var tapping: NSWindow?
 
@@ -47,15 +55,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Runs what a keyboard shortcut asks for.
+    func perform(_ action: ShortcutAction) {
+        let defaults = UserDefaults.standard
+        func flip(_ key: String, default fallback: Bool) {
+            defaults.set(!(defaults.object(forKey: key) as? Bool ?? fallback), forKey: key)
+        }
+        switch action {
+        case .lyrics: flip("hidden", default: false)
+        case .edgeLight: flip("edgeLight", default: true)
+        case .lockScreen: flip("lockScreen", default: false)
+        case .wordEffects: flip("wordEffects", default: true)
+        case .maps: flip("showMaps", default: true)
+        case .nextStyle:
+            let all = Theme.allCases
+            let now = Theme(rawValue: defaults.string(forKey: "theme") ?? "") ?? model.theme
+            let next = all[((all.firstIndex(of: now) ?? 0) + 1) % all.count]
+            defaults.set(next.rawValue, forKey: "theme")
+            model.chooseTheme()
+        case .openKopi: showControls()
+        }
+        if action == .lyrics || action == .edgeLight { surfaces.refresh() }
+        SyncLog.write("shortcut: \(action.rawValue)")
+    }
+
+    /// Opens the window on the settings page, as the Settings menu item does.
+    func showSettings() {
+        showControls(page: .settings)
+    }
+
     /// Opens the gallery and settings window.
-    func showControls() {
+    func showControls(page: Page? = nil) {
         if controls == nil {
             let window = NSWindow(contentViewController:
-                NSHostingController(rootView: GalleryView(model: model, surfaces: surfaces)))
+                NSHostingController(rootView: GalleryView(model: model, surfaces: surfaces,
+                                                           page: page ?? .styles)))
             window.title = "Kopi"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            // An empty toolbar makes the title bar taller, so the close, minimize and zoom buttons
+            // sit in from the corner and level with the controls drawn beside them.
+            window.toolbar = NSToolbar()
+            window.toolbarStyle = .unified
             window.isReleasedWhenClosed = false
             // An ordinary window to Mission Control and Spaces: it can be moved between desktops,
             // cycled with the keyboard and taken full screen.
@@ -65,6 +107,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             window.center()
             window.setFrameAutosaveName("gallery")
             controls = window
+        }
+        else if let page {
+            NotificationCenter.default.post(name: .showKopiPage, object: page)
         }
         controls?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -79,6 +124,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if notification.object as? NSWindow === controls { model.isBrowsing = false }
     }
 
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === controls else { return }
+        model.windowUnseen = !window.occlusionState.contains(.visible)
+    }
+
     /// Released on close, so previews stop drawing.
     func windowWillClose(_ notification: Notification) {
         if notification.object as? NSWindow === tapping {
@@ -88,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         model.isBrowsing = false
+        model.windowUnseen = false
         controls?.contentViewController = nil
         controls = nil
     }
@@ -110,6 +161,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // A Dock icon, so the settings are always easy to reach.
         NSApp.setActivationPolicy(.regular)
         surfaces.refresh()
+        lockScreen = LockScreen(model: model)
+        hotKeys.perform = { [weak self] in self?.perform($0) }
+        hotKeys.start()
         model.start()
         // `--no-window` is for measuring the lyrics alone.
         if !CommandLine.arguments.contains("--no-window") { showControls() }
@@ -142,5 +196,13 @@ struct LyricsApp: App {
         }
         // A panel rather than a plain menu, so it can show the cover and playback buttons.
         .menuBarExtraStyle(.window)
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { delegate.showSettings() }.keyboardShortcut(",")
+            }
+            CommandGroup(before: .windowList) {
+                Button("Open Kopi") { delegate.showControls() }.keyboardShortcut("0")
+            }
+        }
     }
 }
