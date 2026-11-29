@@ -155,17 +155,6 @@ addEventListener("resize", update);
 videos.forEach((video) => { video.addEventListener("loadeddata", update); video.addEventListener("seeked", update); });
 update();
 
-/* The song: Spotify's player takes the button's place once asked for. */
-const deck = document.getElementById("deck");
-document.getElementById("load-song").addEventListener("click", () => {
-  const frame = document.createElement("iframe");
-  frame.src = `https://open.spotify.com/embed/track/${deck.dataset.track}`;
-  frame.title = "Spotify player: PRIDE. by Kendrick Lamar";
-  frame.allow = "autoplay; clipboard-write; encrypted-media; picture-in-picture";
-  deck.replaceChildren(frame);
-  frame.focus();
-});
-
 /* Terminal command. */
 const copy = document.getElementById("copy");
 copy.addEventListener("click", async () => {

@@ -48,23 +48,37 @@ struct StylePreview: View {
     var playful = false
     /// Space under a column of messages, as a fraction of the height.
     var lift = 0.02
+    /// The playing song, shown in place of the practice lines.
+    var live: Live?
+
+    struct Live {
+        var track: Track?
+        var timeline: ChatTimeline
+        var words: WordTrack
+        var tempo: Double?
+        var punch: Double
+    }
+
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         let flag = { (key: String) in UserDefaults.standard.object(forKey: key) as? Bool ?? true }
-        let accent = Style.matchSong ? SongStyle.accent(Demo.track) : Style.custom("accentHex") ?? SongStyle.accent(Demo.track)
+        let accent = Style.matchSong ? SongStyle.accent(live?.track ?? Demo.track)
+            : Style.custom("accentHex") ?? SongStyle.accent(live?.track ?? Demo.track)
         switch theme {
         case .messages:
-            ChatThreadView(track: Demo.track, features: Demo.features,
-                           phase: .ready(ChatTimeline(lines: Demo.lines)), time: time, overlay: true,
+            ChatThreadView(track: live?.track ?? Demo.track, features: Demo.features,
+                           phase: .ready(live?.timeline ?? ChatTimeline(lines: Demo.lines)), time: time, overlay: true,
                            wordByWord: flag("wordByWord"), maps: maps, showMaps: flag("showMaps") && !still,
                            textSize: 17 * scale, lift: lift, fades: false, edge: .center,
                            wordEffects: flag("wordEffects") && !still, cameraMotion: flag("cameraMotion") && !still,
-                           punch: still ? 0 : 0.7, playful: playful)
+                           punch: still ? 0 : live?.punch ?? 0.7, playful: playful)
                 .environment(\.colorScheme, .dark)
         default:
-            ThemeScene(theme: theme, words: WordTrack(lines: Demo.lines), timeline: ChatTimeline(lines: Demo.lines),
-                       track: Demo.track, accent: accent, tempo: 100, time: time, punch: 0.75, maps: maps)
+            ThemeScene(theme: theme, words: live?.words ?? WordTrack(lines: Demo.lines),
+                       timeline: live?.timeline ?? ChatTimeline(lines: Demo.lines),
+                       track: live?.track ?? Demo.track, accent: accent, tempo: live?.tempo ?? 100, time: time,
+                       punch: live?.punch ?? 0.75, maps: maps)
         }
     }
 }
@@ -168,6 +182,12 @@ struct GalleryView: View {
 
     // MARK: - The stage
 
+    private var playing: StylePreview.Live? {
+        guard !model.isDemo, case .ready(let timeline) = model.phase else { return nil }
+        return StylePreview.Live(track: model.track, timeline: timeline, words: model.words,
+                                 tempo: model.features.tempo, punch: model.punch)
+    }
+
     private var stage: some View {
         ZStack {
             // Lit in the style's colors, for the styles that draw on nothing. Plain gradients: a
@@ -186,10 +206,14 @@ struct GalleryView: View {
                 // Automatic shows each style in turn.
                 let theme = info.theme ?? Theme.allCases[Int(elapsed / 6) % Theme.allCases.count]
                 let playful = layout == OverlaySide.playful.rawValue
-                StylePreview(theme: theme, time: elapsed.truncatingRemainder(dividingBy: Demo.duration),
-                             maps: maps,
+                // The song that is playing, once its lyrics are in; the practice song otherwise.
+                let live = playing
+                StylePreview(theme: theme,
+                             time: live == nil ? elapsed.truncatingRemainder(dividingBy: Demo.duration)
+                                 : model.position(at: context.date),
+                             maps: live == nil ? maps : model.maps,
                              scale: textSize / BubbleSize.medium.rawValue * (playful ? 0.8 : 1.15),
-                             playful: playful, lift: 0.28)
+                             playful: playful, lift: 0.28, live: live)
                     .id("\(font)\(matchSong)\(accentHex)\(sentHex)\(receivedHex)\(wordByWord)\(wordEffects)\(showMaps)\(cameraMotion)\(layout)")
             }
             .padding(.trailing, panelRoom)

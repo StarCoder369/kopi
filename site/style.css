@@ -54,12 +54,6 @@ video.on { opacity: 1; }
 .songbar button[aria-current="true"] { color: var(--ink); }
 .songbar span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.listen { display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; padding: 8vh 22px 4vh; }
-.listen h2 { font-size: clamp(30px, 4.6vw, 56px); letter-spacing: -.035em; line-height: 1.1; }
-.deck { width: min(560px, 100%); min-height: 152px; display: grid; place-items: center; }
-.deck button { color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
-.deck iframe { width: 100%; height: 152px; border: 0; border-radius: 12px; }
-.listen .small { max-width: 52ch; }
 .facts { width: min(1160px, 100% - 44px); margin: 12vh auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 40px; }
 .facts article { border-top: 1px solid var(--line); padding: 30px 0 52px; }
 .facts h3 { font-size: 18px; letter-spacing: -.01em; margin-bottom: 6px; }
