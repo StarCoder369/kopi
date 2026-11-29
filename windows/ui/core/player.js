@@ -10,7 +10,7 @@ const seconds = () => performance.now() / 1000;
 export function player(invoke, changed = () => {}) {
   const clock = playbackClock();
   const answers = new Map();
-  const state = { track: null, lyrics: null, hue: PLAIN_HUE, message: '', since: 0,
+  const state = { track: null, lyrics: null, hue: PLAIN_HUE, cover: null, message: '', since: 0,
                   position: () => clock.position(seconds()), get playing() { return clock.playing; } };
   const say = message => { state.message = message; state.since = seconds(); changed(); };
 
@@ -23,7 +23,8 @@ export function player(invoke, changed = () => {}) {
           const bytes = await invoke('cover', { title: track.title });
           if (!bytes.byteLength) return;
           const found = await coverHue(bytes);
-          if (keyOf(state.track) === key) { state.hue = found ?? PLAIN_HUE; changed(); }
+          const picture = await createImageBitmap(new Blob([bytes]));
+          if (keyOf(state.track) === key) { state.hue = found ?? PLAIN_HUE; state.cover = picture; changed(); }
         } catch { /* The plain color stays. */ }
       }, wait);
     }
@@ -43,6 +44,7 @@ export function player(invoke, changed = () => {}) {
     if (!fresh) { if (wasPlaying !== next.playing) changed(); return; }
     state.lyrics = null;
     state.hue = PLAIN_HUE;
+    state.cover = null;
     colorFrom(next, key);
     say('Looking for lyrics');
     try {

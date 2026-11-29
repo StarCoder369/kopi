@@ -1,14 +1,23 @@
 import { effectLength, motion, noise } from '../core/effects.js';
 
+// Open typefaces that travel with kopi, close to the ones the Mac app uses. Their licences are in
+// fonts/. The system fonts behind each cover other alphabets.
 export const FONTS = {
-  system: ['Segoe UI', '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif'],
-  narrow: ['Bahnschrift', 'Bahnschrift, "Arial Narrow", sans-serif'],
-  serif: ['Georgia', 'Georgia, Cambria, serif'],
-  cambria: ['Cambria', 'Cambria, Georgia, serif'],
+  system: ['Sans', '"Kopi Sans", "Segoe UI", system-ui, sans-serif'],
+  rounded: ['Rounded', '"Kopi Round", "Segoe UI", sans-serif'],
+  serif: ['Serif', '"Kopi Serif", Georgia, serif'],
+  futura: ['Geometric', '"Kopi Geometric", "Century Gothic", sans-serif'],
+  didot: ['Display', '"Kopi Display", "Bodoni MT", Georgia, serif'],
+  segoe: ['Segoe UI', '"Segoe UI", system-ui, sans-serif'],
   arial: ['Arial', 'Arial, Helvetica, sans-serif'],
-  gothic: ['Century Gothic', '"Century Gothic", Futura, sans-serif'],
-  trebuchet: ['Trebuchet MS', '"Trebuchet MS", sans-serif'],
 };
+
+/** Fetches the bundled typefaces: a canvas does not wait for them by itself. */
+export function loadFonts() {
+  const faces = ['Kopi Sans', 'Kopi Round', 'Kopi Serif', 'Kopi Geometric', 'Kopi Display'];
+  return Promise.allSettled(faces.flatMap(face => [500, 600, 700, 800, 900]
+    .map(weight => document.fonts.load(`${weight} 20px "${face}"`))));
+}
 
 /** The chosen typeface. Styles read it as they draw. */
 export let FONT = FONTS.system[1];

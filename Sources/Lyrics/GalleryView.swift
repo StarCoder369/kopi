@@ -39,7 +39,7 @@ struct StyleInfo: Identifiable {
                   blurb: "Words land one by one on a wall that drifts in 3D.",
                   colors: [Color(red: 0.012, green: 0.03, blue: 0.06), Color(red: 0.07, green: 0.25, blue: 0.4), Color(red: 0.95, green: 0.65, blue: 0.4)]),
         StyleInfo(theme: .walk, name: "Map walk", family: "Phone screens",
-                  blurb: "A walk north through real streets, one step for every word.",
+                  blurb: "A walk north through real streets, one stride for every line.",
                   colors: [Color(red: 0.02, green: 0.035, blue: 0.065), Color(red: 0.14, green: 0.24, blue: 0.35), Color(red: 0.9, green: 0.75, blue: 0.5)]),
         StyleInfo(theme: nil, name: "Automatic", family: "Picks for you",
                   blurb: "Chooses a style from each song's words, energy and pace.",

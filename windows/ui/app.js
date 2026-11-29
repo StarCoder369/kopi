@@ -5,7 +5,9 @@ import { parse } from './core/lrc.js';
 import { song } from './core/timeline.js';
 import { newestAfter } from './core/updates.js';
 import { STYLES, AUTOMATIC } from './styles/index.js';
-import { FONTS } from './styles/common.js';
+import { FONTS, loadFonts } from './styles/common.js';
+import { backdrop } from './backdrop.js';
+import { icon } from './icons.js';
 import { prepare, drawStage, chosenStyle } from './stage.js';
 import { DEMO_TRACK, DEMO_LRC } from './demo.js';
 
@@ -16,6 +18,7 @@ let settings = read();
 const demo = song(parse(DEMO_LRC, DEMO_TRACK.duration));
 const music = app ? player(invoke, showSong) : null;
 const started = performance.now();
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const all = [...STYLES, AUTOMATIC];
 
 function save(changes) {
@@ -30,16 +33,13 @@ function frame() {
   const { context, width, height } = prepare($('stage'));
   const live = music?.state.lyrics ? music.state : null;
   const lyrics = live?.lyrics ?? demo;
-  const time = live ? live.position() + offsetFor(keyOf(live.track))
-    : ((performance.now() - started) / 1000) % DEMO_TRACK.duration;
-  const [from, to] = chosenStyle(settings, lyrics).colors;
-  const backdrop = context.createRadialGradient(width * 0.7, height * 0.2, 0, width * 0.5, height * 0.5, Math.max(width, height));
-  backdrop.addColorStop(0, to);
-  backdrop.addColorStop(1, from);
-  context.fillStyle = backdrop;
-  context.fillRect(0, 0, width, height);
+  const elapsed = (performance.now() - started) / 1000;
+  const time = live ? live.position() + offsetFor(keyOf(live.track)) : elapsed % DEMO_TRACK.duration;
+  const style = chosenStyle(settings, lyrics);
+  backdrop(context, { width, height, colors: style.colors, cover: music?.state.cover,
+                      time: reduced.matches ? 0 : elapsed });
   drawStage(context, { lyrics, time, width, height, hue: live?.hue ?? 214, settings, onDesktop: false,
-                       clear: [64, 150] });
+                       clear: [64, 150], card: live ? { track: live.track, cover: live.cover } : null });
   requestAnimationFrame(frame);
 }
 
@@ -49,12 +49,14 @@ for (const style of all) {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.style = style.id;
-  const swatch = document.createElement('i');
-  swatch.style.background = `linear-gradient(135deg, ${style.colors[1]}, ${style.colors[0]})`;
-  button.append(swatch, style.name);
+  button.title = style.name;
+  button.setAttribute('aria-label', style.name);
+  button.append(icon(style.id));
   button.addEventListener('click', () => save({ style: style.id }));
   $('dock').append(button);
 }
+for (const name of ['previous', 'next']) document.querySelector(`[data-control=${name}]`).append(icon(name));
+$('shown').append(icon('power'));
 
 function showChoice() {
   const style = all.find(item => item.id === settings.style) ?? AUTOMATIC;
@@ -62,8 +64,14 @@ function showChoice() {
   $('style-blurb').textContent = style.blurb;
   for (const button of $('dock').children) button.setAttribute('aria-pressed', button.dataset.style === style.id);
   $('shown').setAttribute('aria-pressed', settings.shown);
-  $('shown').textContent = settings.shown ? 'Lyrics on' : 'Lyrics off';
+  showAside();
 }
+
+function showAside() {
+  $('aside').hidden = !(settings.shown && music?.state.playing && music.state.lyrics);
+}
+
+let shownCover;
 
 function showSong() {
   const state = music?.state;
@@ -72,9 +80,23 @@ function showSong() {
   $('song-detail').textContent = !track ? state?.message || 'Play a song in Spotify or Apple Music'
     : state.message || `${track.artist}, ${track.player}`;
   for (const button of document.querySelectorAll('[data-control]')) button.disabled = !track;
+  const playing = Boolean(track && state.playing);
+  $('play').replaceChildren(icon(playing ? 'pause' : 'play'));
+  $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  if (shownCover !== (state?.cover ?? null)) {
+    shownCover = state?.cover ?? null;
+    if (shownCover) {
+      const picture = document.createElement('canvas');
+      picture.width = picture.height = 88;
+      picture.getContext('2d').drawImage(shownCover, 0, 0, 88, 88);
+      $('cover').replaceChildren(picture);
+    } else $('cover').replaceChildren(icon('note'));
+  }
+  showAside();
   if (open === 'song') showPanel('song');
 }
 
+$('show-me').addEventListener('click', () => invoke('step_aside'));
 $('shown').addEventListener('click', () => save({ shown: !settings.shown }));
 const control = action => invoke('control', { action }).catch(() => {});
 for (const button of document.querySelectorAll('[data-control]')) {
@@ -273,6 +295,8 @@ app?.event.listen('settings', () => {
   if (open && open !== 'song') showPanel(open);
 });
 
+shownCover = undefined;
+loadFonts();
 showChoice();
 showSong();
 music?.poll();

@@ -69,10 +69,13 @@ fn place_overlay(app: &AppHandle, name: &str) -> tauri::Result<()> {
         None => app.primary_monitor()?,
     };
     if let Some(monitor) = monitor {
-        window.set_position(*monitor.position())?;
-        // One pixel short of full height: a window covering the whole screen is treated as a
-        // full-screen app, which hides the taskbar and silences notifications.
-        let mut size = *monitor.size();
+        // Only the working area: the taskbar and kopi's tray icon always stay in view, so there
+        // is always a way to turn lyrics off.
+        let area = monitor.work_area();
+        window.set_position(area.position)?;
+        // One pixel short, in case the area is the whole screen: a window covering all of it is
+        // treated as a full-screen app, which silences notifications.
+        let mut size = area.size;
         size.height = size.height.saturating_sub(1);
         window.set_size(size)?;
     }
@@ -121,6 +124,14 @@ fn version(app: AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
+/// Puts the app window away, to show the lyrics on the desktop.
+#[tauri::command]
+fn step_aside(app: AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.minimize();
+    }
+}
+
 /// Opens kopi's releases page. The address is fixed here, so the page cannot ask for another.
 #[tauri::command]
 fn open_downloads(app: AppHandle) -> Result<(), String> {
@@ -146,15 +157,24 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             now_playing, cover, control, monitors, set_display, set_shortcuts, autostart, set_autostart,
-            version, open_downloads
+            version, open_downloads, step_aside
         ])
         .on_window_event(|window, event| {
-            // Closing the app window leaves kopi running in the tray.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" {
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                // Closing the app window leaves kopi running in the tray.
+                WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
                     let _ = window.hide();
+                    let _ = window.app_handle().emit_to("overlay", "browsing", false);
                 }
+                // The lyrics step aside while the app window is being used, so they never cover it.
+                WindowEvent::Focused(focused) => {
+                    let _ = window.app_handle().emit_to("overlay", "browsing", *focused);
+                }
+                _ => {}
             }
         })
         .setup(|app| {

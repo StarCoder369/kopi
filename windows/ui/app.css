@@ -1,7 +1,7 @@
 :root { --ink: #f5f5f7; --soft: #a6a6b0; --line: rgba(255, 255, 255, .13); --out: cubic-bezier(.23, 1, .32, 1); }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; background: #050506; color: var(--ink); user-select: none;
-  font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  font: 14px/1.45 "Kopi Sans", "Segoe UI", system-ui, sans-serif; }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; }
 button { font: inherit; font-weight: 600; color: inherit; background: transparent; border: 0; border-radius: 10px;
   min-height: 32px; min-width: 32px; padding: 0 12px; cursor: pointer;
@@ -22,13 +22,20 @@ button.strong, button[aria-pressed="true"], button[aria-expanded="true"] { backg
 nav { padding: 5px; display: flex; gap: 3px; }
 .bottom { position: fixed; bottom: 16px; left: 16px; right: 16px; display: grid; justify-items: center; gap: 10px; }
 .dock { padding: 6px; display: flex; gap: 4px; max-width: 100%; overflow-x: auto; }
-.dock button { display: grid; justify-items: center; gap: 4px; padding: 6px 6px 4px; font-size: 11px; font-weight: 500; white-space: nowrap; }
-.dock i { display: block; width: 56px; height: 34px; border-radius: 8px; border: 1px solid var(--line); }
-.bar { padding: 7px 7px 7px 18px; display: flex; align-items: center; gap: 6px; width: min(600px, 100%); }
+.dock button { display: grid; place-items: center; width: 48px; height: 40px; padding: 0; background: rgba(255, 255, 255, .07); }
+.dock button[aria-pressed="true"] { background: var(--ink); color: #0b0b0d; }
+.icon { display: grid; place-items: center; width: 20px; height: 20px; pointer-events: none; }
+.icon svg { width: 100%; height: 100%; }
+.bar { padding: 8px; display: flex; align-items: center; gap: 6px; width: min(600px, 100%); }
+.cover { width: 44px; height: 44px; flex: none; border-radius: 10px; overflow: hidden; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .08); margin-right: 6px; }
+.cover canvas { width: 100%; height: 100%; }
 .song { display: grid; flex: 1; min-width: 0; }
-.bar button[data-control] { font-size: 16px; }
+.bar button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }
+.aside { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; font-size: 12px; font-weight: 600; }
+.aside[hidden] { display: none; }
 
-#panel { position: fixed; top: 74px; right: 16px; bottom: 170px; width: min(348px, calc(100% - 32px)); display: flex;
+#panel { position: fixed; top: 74px; right: 16px; bottom: 160px; width: min(348px, calc(100% - 32px)); display: flex;
   flex-direction: column; overflow: hidden; animation: arrive .22s var(--out); background: rgba(22, 22, 26, .94); }
 #panel[hidden] { display: none; }
 @keyframes arrive { from { opacity: 0; transform: translateX(14px); } }
@@ -49,5 +56,5 @@ h2 { font-size: 12px; color: var(--soft); margin-top: 4px; }
 input[type="range"] { width: 100%; height: 28px; accent-color: #f5f5f7; }
 kbd { font: 12px "Cascadia Mono", Consolas, monospace; background: rgba(255, 255, 255, .1); border-radius: 6px; padding: 2px 7px; }
 
-@media (max-height: 640px) { .dock i { display: none; } #panel { bottom: 128px; } }
+@media (max-height: 640px) { #panel { bottom: 128px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

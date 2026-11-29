@@ -5,6 +5,7 @@ import { parse } from './core/lrc.js';
 import { song } from './core/timeline.js';
 import { prepare, drawStage } from './stage.js';
 import { STYLES, AUTOMATIC } from './styles/index.js';
+import { loadFonts } from './styles/common.js';
 import { DEMO_TRACK, DEMO_LRC } from './demo.js';
 
 const app = window.__TAURI__;
@@ -13,10 +14,13 @@ const canvas = document.getElementById('stage');
 const status = document.getElementById('status');
 let settings = read();
 let music;
+/** True while the app window is in front. */
+let browsing = false;
 
 if (app) {
   music = player((name, args) => app.core.invoke(name, args));
   await app.event.listen('settings', () => { settings = read(); });
+  await app.event.listen('browsing', ({ payload }) => { browsing = payload === true; });
   // The tray menu and the keyboard shortcuts act through this window, which is always running.
   await app.event.listen('action', ({ payload }) => {
     const ids = [...STYLES, AUTOMATIC].map(style => style.id);
@@ -44,15 +48,18 @@ if (app) {
   };
 }
 
+loadFonts();
+
 function frame() {
   const { context, width, height } = prepare(canvas);
   const { state } = music;
   // A status message goes away after a few seconds, so nothing sits on the desktop.
-  status.textContent = settings.shown && music.sinceMessage() < 6 ? state.message : '';
+  status.textContent = settings.shown && !browsing && music.sinceMessage() < 6 ? state.message : '';
   const quiet = !state.playing && settings.hideWhenQuiet;
-  if (settings.shown && state.lyrics && state.track && !quiet) {
+  if (settings.shown && !browsing && state.lyrics && state.track && !quiet) {
     drawStage(context, { lyrics: state.lyrics, time: state.position() + offsetFor(keyOf(state.track)),
-                         width, height, hue: state.hue, settings, onDesktop: !query.has('full') });
+                         width, height, hue: state.hue, settings, onDesktop: !query.has('full'),
+                         card: { track: state.track, cover: state.cover } });
   }
   requestAnimationFrame(frame);
 }

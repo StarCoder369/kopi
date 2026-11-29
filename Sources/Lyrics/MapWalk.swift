@@ -177,9 +177,9 @@ private enum Ease {
     }
 }
 
-/// The song as a walk: a location dot heads north up real streets toward a pin, the map held
-/// north up so the direction never changes. The dot takes one step for every word and leaves the
-/// word standing where it landed. On arriving, the next walk begins.
+/// The song as a walk: a location dot strolls north up real streets toward a pin, the map held
+/// north up so the direction never changes. Each line moves the walk on by one unhurried stride,
+/// its words filling a card that waits where the stride will end. On arriving, the next walk begins.
 struct MapWalkView: View {
     var input: SceneInput
     @ObservedObject private var store = WalkMaps.shared
@@ -219,13 +219,15 @@ struct MapWalkView: View {
         }
     }
 
-    /// Words it takes to walk from one end to the other.
-    private static let stepsPerTrip = 40
+    /// Lines it takes to walk from one end to the other.
+    private static let stridesPerTrip = 12
+    /// The longest a stride lasts, however long the line is held.
+    private static let stride = 2.4
 
     private struct View3D {
         var transform: CGAffineTransform
         var progress: Double
-        var now: Int
+        var line: Int
         var presence: Double
     }
 
@@ -246,41 +248,57 @@ struct MapWalkView: View {
         return (lengths, max(1, lengths.reduce(0, +)))
     }
 
+    /// The sung lines, as the walk counts them.
+    private var lines: [[Word]] { input.timeline.bubbles.map(\.line.words) }
+
+    private func line(at time: Double, in lines: [[Word]]) -> Int? {
+        lines.lastIndex { $0.first.map { $0.start <= time + Pop.lead } == true }
+    }
+
     private func camera(in size: CGSize, map: WalkMap) -> View3D? {
-        let words = input.words.words
-        guard let now = input.words.index(at: input.time + Pop.lead) else { return nil }
+        let lines = lines
+        guard let now = line(at: input.time, in: lines) else { return nil }
         let route = measured(map)
-        let first = now / Self.stepsPerTrip * Self.stepsPerTrip
-        /// How far along this walk the dot is at `time`: each word starts a quick hop onward.
+        let first = now / Self.stridesPerTrip * Self.stridesPerTrip
+        /// How far along this walk the dot is at `time`: each line starts one gentle stride.
         func progress(_ time: Double) -> Double {
-            guard let index = input.words.index(at: time + Pop.lead), index >= first else { return 0 }
-            let hop = Ease.inOut((time + Pop.lead - words[index].start) / (0.5 - 0.2 * input.punch))
-            return (Double(index - first) + hop) / Double(Self.stepsPerTrip)
+            guard let index = line(at: time, in: lines), index >= first else { return 0 }
+            let begun = lines[index][0].start
+            let until = index + 1 < lines.count ? lines[index + 1][0].start : begun + Self.stride
+            let length = max(0.9, min(Self.stride, until - begun))
+            // A line that comes early takes over from wherever the last stride had got to.
+            var from = 0.0
+            if index > first {
+                let before = lines[index - 1][0].start
+                let was = max(0.9, min(Self.stride, begun - before))
+                from = Double(index - first - 1) + Ease.inOut((begun - before) / was)
+            }
+            let to = Double(index - first + 1)
+            return (from + (to - from) * Ease.inOut((time + Pop.lead - begun) / length)) / Double(Self.stridesPerTrip)
         }
-        // The camera trails the dot, averaged so that it starts and stops gently.
+        // The camera trails the dot, averaged over a long window so that it never jerks.
         var focus = CGPoint.zero
         let weights = (0..<24).map { pow(sin(.pi * (Double($0) + 0.5) / 24), 2) }
         let all = weights.reduce(0, +)
         for sample in 0..<24 {
             let weight = CGFloat(weights[sample] / all)
-            let p = along(map, route.lengths, route.total, progress(input.time - Double(sample) * 0.07))
+            let p = along(map, route.lengths, route.total, progress(input.time - Double(sample) * 0.11))
             focus.x += p.x * weight
             focus.y += p.y * weight
         }
-        let zoom = max(size.width, size.height) / 620 * (1 + 0.025 * Ease.inOut(input.beat) * input.punch)
-        var camera = CGAffineTransform(translationX: size.width / 2, y: size.height * 0.6)
+        let zoom = max(size.width, size.height) / 620
+        var camera = CGAffineTransform(translationX: size.width / 2, y: size.height * 0.66)
         camera = camera.scaledBy(x: zoom, y: zoom * 0.74)
         camera = camera.translatedBy(x: -focus.x, y: -focus.y)
         // Each new walk fades in, so the move back to the start is never seen as a leap.
-        let arriving = Ease.out((input.time + Pop.lead - words[first].start) / 0.6)
-        return View3D(transform: camera, progress: progress(input.time), now: now,
-                      presence: arriving)
+        let arriving = Ease.out((input.time + Pop.lead - lines[first][0].start) / 0.9)
+        return View3D(transform: camera, progress: progress(input.time), line: now, presence: arriving)
     }
 
     private func draw(_ context: inout GraphicsContext, _ size: CGSize, view: View3D, map: WalkMap, name: String) {
-        let words = input.words.words
-        let now = view.now, camera = view.transform, progress = view.progress
-        let first = now / Self.stepsPerTrip * Self.stepsPerTrip
+        let lines = lines
+        let now = view.line, camera = view.transform, progress = view.progress
+        let first = now / Self.stridesPerTrip * Self.stridesPerTrip
         let route = measured(map)
         func along(_ fraction: Double) -> CGPoint { self.along(map, route.lengths, route.total, fraction) }
         let here = along(progress)
@@ -316,59 +334,22 @@ struct MapWalkView: View {
         }
 
         let unit = min(size.width, size.height * 1.6) / 100
-        // Words stay planted where the dot stood, the newest largest.
-        // How long ago the newest word landed, eased: older words move down a rank along with it.
-        let since = Ease.inOut((input.time + Pop.lead - words[now].start) / 0.35)
-        for index in max(first, now - 5)...now {
-            let age = input.time + Pop.lead - words[index].start
-            let current = index == now
-            let spot = along(Double(index - first + 1) / Double(Self.stepsPerTrip)).applying(camera)
-            // 0 for the newest word, 1 once it has been put away by the next one.
-            let settled = current ? 0 : Ease.inOut((input.time + Pop.lead - words[index + 1].start) / 0.26)
-            /// Moves from the newest word's look to an older one's.
-            func settle(_ newest: Double, _ older: Double) -> Double { newest + (older - newest) * settled }
-            let depth = max(1, Double(now - index - 1) + since)
-            let rise = Ease.out(age / 0.34)
-            // Laid out once at the large size and scaled, so growing and shrinking stay smooth.
-            let large = unit * 5.2
-            let fontSize = settle(large, unit * max(1.5, 2.4 - 0.2 * depth))
-            let scale = fontSize / large * (0.85 + 0.15 * rise)
-            let text = context.resolve(Text(words[index].text)
-                .font(Style.font.font(large, .bold))
-                .foregroundColor(settled < 0.5 ? .black : .white))
-            let full = text.measure(in: CGSize(width: size.width * 3, height: size.height))
-            let lift = unit * settle(8.5, 3.4) * rise
-            // Older words step aside, left and right in turn, so they do not pile up on the route.
-            let aside = unit * 4.5 * (index.isMultiple(of: 2) ? -1 : 1)
-                * (current ? 0 : Ease.out((input.time + Pop.lead - words[index + 1].start) / 0.18))
-            let middle = CGPoint(x: spot.x + aside, y: spot.y - lift)
-            let wide = full.width * scale + fontSize * 0.9, tall = full.height * scale + fontSize * 0.32
-            let box = CGRect(x: middle.x - wide / 2, y: middle.y - tall / 2, width: wide, height: tall)
-            var layer = context
-            layer.opacity = context.opacity * Ease.out(age / 0.2) * settle(1, max(0, 0.9 - 0.17 * depth))
-            var stem = Path()
-            stem.move(to: spot)
-            stem.addLine(to: CGPoint(x: middle.x, y: box.maxY))
-            layer.stroke(stem, with: .color(.white.opacity(0.8)), lineWidth: max(1, unit * 0.18))
-            var card = layer
-            card.addFilter(.shadow(color: .black.opacity(0.45), radius: unit * 0.9, y: unit * 0.4))
-            // White while newest, easing to a dark card.
-            card.fill(Path(roundedRect: box, cornerRadius: box.height * 0.3, style: .continuous),
-                      with: .color(Color(red: settle(1, 0.13), green: settle(1, 0.14), blue: settle(1, 0.17))))
-            var lettering = layer
-            lettering.translateBy(x: middle.x, y: middle.y)
-            lettering.scaleBy(x: scale, y: scale)
-            lettering.draw(text, at: .zero)
+        // The card of the line just left fades as the new one opens.
+        let since = input.time + Pop.lead - lines[now][0].start
+        if now > first, since < 0.5 {
+            card(&context, size, words: lines[now - 1], strength: 1 - Ease.out(since / 0.4),
+                 spot: along(Double(now - first) / Double(Self.stridesPerTrip)).applying(camera), unit: unit)
         }
+        card(&context, size, words: lines[now], strength: Ease.out((since - 0.1) / 0.35),
+             spot: along(Double(now - first + 1) / Double(Self.stridesPerTrip)).applying(camera), unit: unit)
 
-        // The location dot, ringing as it lands.
+        // The location dot, with one soft ring as each line begins.
         let dot = here.applying(camera)
-        let age = input.time + Pop.lead - words[now].start
-        let ring = Ease.out(age / 0.6)
+        let ring = Ease.out(since / 1.2)
         func circle(_ r: Double) -> Path {
             Path(ellipseIn: CGRect(x: dot.x - r, y: dot.y - r * 0.82, width: r * 2, height: r * 1.64))
         }
-        context.fill(circle(unit * (1.6 + 3.4 * ring)), with: .color(blue.opacity(0.35 * (1 - ring))))
+        context.fill(circle(unit * (1.6 + 2.6 * ring)), with: .color(blue.opacity(0.3 * (1 - ring))))
         var shadow = context
         shadow.addFilter(.shadow(color: .black.opacity(0.5), radius: unit * 0.8))
         shadow.fill(circle(unit * 1.5), with: .color(.white))
@@ -377,5 +358,60 @@ struct MapWalkView: View {
         let label = context.resolve(Text(name).font(.system(size: unit * 1.5, weight: .semibold))
             .foregroundColor(.white.opacity(0.8)))
         context.draw(label, at: CGPoint(x: size.width / 2, y: size.height - unit * 4))
+    }
+
+    /// A line's card, planted above `spot`. It is laid out for the whole line from the start, so
+    /// nothing moves as its words are sung: each simply lights up.
+    private func card(_ context: inout GraphicsContext, _ size: CGSize, words: [Word], strength: Double,
+                      spot: CGPoint, unit: Double) {
+        guard strength > 0 else { return }
+        let font = Style.font.font(unit * 3.8, .bold)
+        let gap = unit * 1.1, room = min(size.width * 0.62, unit * 52)
+        let measured: [(word: Word, size: CGSize)] = words.map { word in
+            (word, context.resolve(Text(word.text).font(font))
+                .measure(in: CGSize(width: size.width * 3, height: size.height)))
+        }
+        var rows: [[(word: Word, size: CGSize)]] = [[]]
+        var used = 0.0
+        for item in measured {
+            if used + item.size.width > room, !(rows.last?.isEmpty ?? true) {
+                rows.append([])
+                used = 0
+            }
+            rows[rows.count - 1].append(item)
+            used += item.size.width + gap
+        }
+        let widths: [Double] = rows.map { row in
+            row.reduce(0) { $0 + $1.size.width } + gap * Double(max(0, row.count - 1))
+        }
+        let tall = (measured.first?.size.height ?? 0)
+        let wide = (widths.max() ?? 0) + unit * 4, high = tall * Double(rows.count) + unit * 2.4
+        // Held inside the screen, whatever the map is doing.
+        let middle = min(size.width - wide / 2 - unit * 2, max(wide / 2 + unit * 2, spot.x))
+        let top = max(unit * 3, spot.y - unit * 6 - high)
+        let box = CGRect(x: middle - wide / 2, y: top, width: wide, height: high)
+        var layer = context
+        layer.opacity = context.opacity * strength
+        var stem = Path()
+        stem.move(to: spot)
+        stem.addLine(to: CGPoint(x: min(box.maxX - unit * 2, max(box.minX + unit * 2, spot.x)), y: box.maxY))
+        layer.stroke(stem, with: .color(.white.opacity(0.7)), lineWidth: max(1, unit * 0.18))
+        layer.fill(Path(ellipseIn: CGRect(x: spot.x - unit * 0.45, y: spot.y - unit * 0.37,
+                                          width: unit * 0.9, height: unit * 0.74)), with: .color(.white))
+        var back = layer
+        back.addFilter(.shadow(color: .black.opacity(0.45), radius: unit * 1.2, y: unit * 0.5))
+        back.fill(Path(roundedRect: box, cornerRadius: unit * 2, style: .continuous),
+                  with: .color(Color(red: 0.1, green: 0.11, blue: 0.14).opacity(0.94)))
+        for (number, row) in rows.enumerated() {
+            var x = middle - widths[number] / 2
+            for item in row {
+                // Words still to come wait faintly in their places.
+                let lit = Ease.out((input.time + Pop.lead - item.word.start) / 0.22)
+                layer.draw(Text(item.word.text).font(font).foregroundColor(.white.opacity(0.26 + 0.74 * lit)),
+                           at: CGPoint(x: x + item.size.width / 2,
+                                       y: top + unit * 1.2 + tall * (Double(number) + 0.5)))
+                x += item.size.width + gap
+            }
+        }
     }
 }

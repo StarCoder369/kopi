@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>kopi</title>
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="app.css">
 <canvas id="stage" aria-hidden="true"></canvas>
 
@@ -22,13 +23,15 @@
 </aside>
 
 <div class="bottom">
+  <div class="glass aside" id="aside" hidden><span>Your lyrics wait while this window is in front.</span><button type="button" id="show-me" class="strong">Show me</button></div>
   <div class="glass dock" id="dock" role="group" aria-label="Styles"></div>
   <div class="glass bar">
+    <div class="cover" id="cover"></div>
     <div class="song"><strong id="song-title">Nothing playing</strong><span id="song-detail">Play a song in Spotify or Apple Music</span></div>
-    <button type="button" data-control="previous" aria-label="Previous song">&#x23EE;&#xFE0E;</button>
-    <button type="button" data-control="toggle" id="play" aria-label="Play or pause">&#x23EF;&#xFE0E;</button>
-    <button type="button" data-control="next" aria-label="Next song">&#x23ED;&#xFE0E;</button>
-    <button type="button" id="shown" class="strong" aria-pressed="true">Lyrics on</button>
+    <button type="button" data-control="previous" aria-label="Previous song" title="Previous"></button>
+    <button type="button" data-control="toggle" id="play" aria-label="Play" title="Play or pause (Space)"></button>
+    <button type="button" data-control="next" aria-label="Next song" title="Next"></button>
+    <button type="button" id="shown" aria-pressed="true" aria-label="Lyrics on the desktop" title="Lyrics on the desktop"></button>
   </div>
 </div>
 <script type="module" src="app.js"></script>

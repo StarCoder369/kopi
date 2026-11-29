@@ -1,5 +1,6 @@
 // Draws one frame of whichever style is chosen onto a canvas.
-import { presence, singing, LEAD } from './core/timeline.js';
+import { presence, singing, lastStarted, LEAD } from './core/timeline.js';
+import { atmosphere } from './backdrop.js';
 import { automaticStyle } from './core/effects.js';
 import { styleWith } from './styles/index.js';
 import { still } from './styles/still.js';
@@ -29,7 +30,7 @@ export function chosenStyle(settings, lyrics) {
 /** Styles that are a whole picture, and so fill the app window behind its controls. */
 const FILLS = new Set(['river', 'cut']);
 
-export function drawStage(context, { lyrics, time, width, height, hue, settings, onDesktop, clear = [0, 0] }) {
+export function drawStage(context, { lyrics, time, width, height, hue, settings, onDesktop, clear = [0, 0], card }) {
   const alpha = presence(lyrics, time + LEAD);
   if (alpha <= 0) return;
   const style = chosenStyle(settings, lyrics);
@@ -48,7 +49,18 @@ export function drawStage(context, { lyrics, time, width, height, hue, settings,
   // In the app window, words keep clear of the controls above and below.
   const [above, below] = FILLS.has(style.id) && !reduced?.matches ? [0, 0] : clear;
   context.translate(0, above);
-  draw(context, { track: lyrics, time, width, height: height - above - below, hue: color, punch, beat: 0, onDesktop,
+  // Windows gives kopi no sound to listen to, so each word's arrival is the beat.
+  const word = lyrics.words[lastStarted(lyrics.words, time + LEAD)];
+  const beat = word && !reduced?.matches ? Math.exp(-7 * Math.max(0, time + LEAD - word.start)) : 0;
+  const tall = height - above - below;
+  if (style.dark && !reduced?.matches) {
+    atmosphere(context, { time, width, height: tall, hue: color, beat, punch });
+    // The whole picture swells a touch with each word.
+    context.translate(width / 2, tall / 2);
+    context.scale(1 + 0.012 * beat * (0.4 + punch), 1 + 0.012 * beat * (0.4 + punch));
+    context.translate(-width / 2, -tall / 2);
+  }
+  draw(context, { track: lyrics, time, width, height: tall, hue: color, punch, beat, onDesktop, card,
                   effects: settings.wordEffects && !reduced?.matches, options: settings });
   context.restore();
   if (onDesktop && settings.edgeLight) edgeLight(context, { lyrics, time, width, height, hue: color, punch });

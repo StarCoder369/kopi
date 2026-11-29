@@ -132,7 +132,28 @@ function frog(c, x, y, s, stretch) {
   c.restore();
 }
 
-export function river(c, { track, time, width: w, height: h, punch, beat = 0, onDesktop }) {
+export function river(c, frame) {
+  const { width, height, onDesktop, time, track } = frame;
+  if (!onDesktop) { painting(c, frame); return; }
+  if (lastStarted(track.words, time + LEAD) < 0) return;
+  // Over the desktop the painting is a framed picture, leaving the rest of the screen in use.
+  const w = Math.min(width * 0.62, height * 1.35), h = Math.min(height * 0.66, w * 0.64);
+  c.save();
+  c.translate((width - w) / 2, (height - h) / 2);
+  c.beginPath();
+  c.roundRect(0, 0, w, h, h * 0.045);
+  c.shadowColor = 'rgba(0, 0, 0, .5)';
+  c.shadowBlur = h * 0.08;
+  c.shadowOffsetY = h * 0.03;
+  c.fillStyle = paint(PAPER);
+  c.fill();
+  c.shadowColor = 'transparent';
+  c.clip();
+  painting(c, { ...frame, width: w, height: h });
+  c.restore();
+}
+
+function painting(c, { track, time, width: w, height: h, punch, beat = 0, onDesktop }) {
   const clock = time + LEAD;
   if (lastStarted(track.words, clock) < 0) return;
   const unit = Math.min(w, h * 1.6) / 100;
@@ -198,6 +219,7 @@ export function river(c, { track, time, width: w, height: h, punch, beat = 0, on
   // The words: a line, split if it is too long for the river.
   const size = unit * 4.3;
   const font = FONT === FONTS.system[1] ? FONTS.serif[1] : FONT;
+  c.letterSpacing = '0px';
   c.font = `600 ${size}px ${font}`;
   const padWidth = word => Math.max(unit * 12, c.measureText(word.text).width + unit * 5);
   const rafts = line => {
