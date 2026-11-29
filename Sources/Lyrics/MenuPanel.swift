@@ -212,6 +212,8 @@ struct MenuPanel: View {
         case .wall: "square.grid.3x2.fill"
         case .walk: "map.fill"
         case .river: "leaf.fill"
+        case .cut: "rectangle.split.3x1.fill"
+        case .rings: "circle.circle.fill"
         case .flight: "paperplane.fill"
         case .orbit: "globe"
         }

@@ -17,9 +17,6 @@ struct SceneInput {
     var effectsOn: Bool { UserDefaults.standard.object(forKey: "wordEffects") as? Bool ?? true }
 
     func font(_ size: Double, _ weight: Font.Weight = .semibold) -> Font { Style.font.font(size, weight) }
-
-    /// Fades the stage out when singing has stopped for a while.
-    func presence(after word: Word) -> Double { max(0, min(1, 1 - (time - word.end - 2.5) / 0.8)) }
 }
 
 /// Three words stacked as through a lens: the one being sung is boxed below, then it swells to the
@@ -44,7 +41,6 @@ struct LensStackView: View {
                 .scaleEffect(1 + 0.04 * input.beat * input.punch)
                 .rotation3DEffect(.degrees(sin(input.time * 0.8) * (3 + 5 * input.punch)),
                                   axis: (x: 0.2, y: 1, z: 0), perspective: 0.5)
-                .opacity(input.presence(after: word))
             }
         }
     }
@@ -119,7 +115,6 @@ struct WordWallView: View {
             .frame(width: size.width, height: size.height)
             .rotation3DEffect(.degrees(lean), axis: (x: 0.15, y: 1, z: 0), perspective: 0.7)
             .scaleEffect(zoom)
-            .opacity(input.presence(after: latest.word))
         }
     }
 

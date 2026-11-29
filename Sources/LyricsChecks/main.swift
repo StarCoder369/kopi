@@ -234,6 +234,9 @@ check(sungOnce.singing(at: 9) == 0, "no bumping before the first line")
 check(sungOnce.singing(at: 10.3) == 1, "bumping while sung")
 check(sungOnce.singing(at: 14) == 0 && sungOnce.singing(at: 25) == 0, "still during a held tail and a break")
 check(sungOnce.singing(at: 30.1) == 1, "bumping returns with the next line")
+check(sungOnce.presence(at: 5) == 0 && sungOnce.presence(at: 11) == 1, "styles appear with the first line")
+check(sungOnce.presence(at: 22) == 0 && sungOnce.presence(at: 30) == 1, "styles leave through a long pause and return")
+check(sungOnce.presence(at: 200) == 0, "styles leave after the last line")
 
 check(Effect.tag(for: "Breaking") == .shatter && Effect.tag(for: "love") == .love && Effect.tag(for: "shake") == .shake,
       "break shatters, love gets hearts")

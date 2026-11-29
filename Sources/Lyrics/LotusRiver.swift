@@ -1,8 +1,8 @@
 import SwiftUI
 import LyricsCore
 
-/// A river painted in soft washes and gold line. Each word floats down on its own lotus leaf as it
-/// is sung, and a small pale frog hops along to the newest one.
+/// A river painted in soft washes and gold line. Each word surfaces on its own lotus leaf as it is
+/// sung, a line at a time floats off downstream, and a small pale frog hops along after the words.
 struct LotusRiverView: View {
     var input: SceneInput
 
@@ -37,9 +37,7 @@ struct LotusRiverView: View {
     }
 
     private func draw(_ context: inout GraphicsContext, _ size: CGSize) {
-        let words = input.words.words
-        guard let now = input.words.index(at: input.time + Pop.lead) else { return }
-        context.opacity = input.presence(after: words[now])
+        guard input.words.index(at: input.time + Pop.lead) != nil else { return }
         let w = size.width, h = size.height
         let stream = Stream(width: w, height: h)
         let unit = min(w, h * 1.6) / 100
@@ -47,7 +45,7 @@ struct LotusRiverView: View {
         banks(&context, stream)
         flow(&context, stream, unit: unit)
         drifters(&context, stream, unit: unit)
-        pads(&context, stream, unit: unit, words: words, now: now)
+        pads(&context, stream, unit: unit)
         canopy(&context, size, unit: unit)
         seal(&context, size, unit: unit)
     }
@@ -98,7 +96,7 @@ struct LotusRiverView: View {
         for i in 0..<34 {
             let lane = WordTrack.noise(i * 11 + 3) * 1.8 - 0.9
             let length = w * (0.08 + 0.2 * WordTrack.noise(i * 13))
-            let speed = unit * (1.6 + 2.4 * WordTrack.noise(i * 17)) * (0.7 + input.punch)
+            let speed = unit * (1.1 + 1.6 * WordTrack.noise(i * 17)) * (0.7 + 0.5 * input.punch)
             let span = w * 1.4
             var start = w * 1.2 - (input.time * speed + WordTrack.noise(i * 19) * span)
                 .truncatingRemainder(dividingBy: span)
@@ -119,7 +117,7 @@ struct LotusRiverView: View {
     private func drifters(_ context: inout GraphicsContext, _ stream: Stream, unit: Double) {
         let w = stream.width, span = w * 1.5
         for i in 0..<9 {
-            let speed = unit * (2.2 + 2 * WordTrack.noise(i * 23 + 5))
+            let speed = unit * (1.5 + 1.3 * WordTrack.noise(i * 23 + 5))
             var x = w * 1.25 - (input.time * speed + WordTrack.noise(i * 29) * span).truncatingRemainder(dividingBy: span)
             if x < -w * 0.25 { x += span }
             let lane = (i.isMultiple(of: 2) ? -1.0 : 1) * (0.55 + 0.35 * WordTrack.noise(i * 31))
@@ -136,78 +134,138 @@ struct LotusRiverView: View {
 
     // MARK: - Words
 
-    private func pads(_ context: inout GraphicsContext, _ stream: Stream, unit: Double, words: [Word], now: Int) {
+    /// A few words that rest on the river together.
+    private struct Raft {
+        var words: [Word]
+        /// Index of the first word in the whole song.
+        var first: Int
+    }
+
+    /// The most words on the river at once, and the share of its width they may take.
+    private static let aboard = 5
+    private static let room = 0.8
+
+    private func pads(_ context: inout GraphicsContext, _ stream: Stream, unit: Double) {
+        let clock = input.time + Pop.lead
         let font = Style.font == .system ? LyricFont.serif : Style.font
         let size = unit * 4.3
-        let first = max(0, now - 7)
-        let texts = (first...now).map { index in
-            context.resolve(Text(words[index].text).font(font.font(size, .semibold)).foregroundColor(Self.cream))
+        func lettering(_ word: Word) -> GraphicsContext.ResolvedText {
+            context.resolve(Text(word.text).font(font.font(size, .semibold)).foregroundColor(Self.cream))
         }
-        let widths = texts.map { max(unit * 12, $0.measure(in: CGSize(width: 4_000, height: 400)).width + unit * 5) }
-        /// How far a word's pad has floated on: it makes room each time a later word arrives.
-        func drifted(_ offset: Int) -> Double {
-            var total = 0.0
-            for next in (offset + 1)..<texts.count {
-                let p = min(1, max(0, (input.time + Pop.lead - words[first + next].start) / 0.7))
-                total += (widths[next - 1] + widths[next]) * 0.47 * p * p * (3 - 2 * p)
-            }
-            return total
+        func padWidth(_ word: Word) -> Double {
+            max(unit * 12, lettering(word).measure(in: CGSize(width: 4_000, height: 400)).width + unit * 5)
         }
-
-        var spots: [CGPoint] = []
-        for offset in texts.indices {
-            let index = first + offset
-            let age = input.time + Pop.lead - words[index].start
-            let arrive = 1 - pow(1 - min(1, max(0, age / 0.8)), 3)
-            let rank = now - index
-            // The newest rests right of centre, so earlier words read from the left.
-            let x = stream.width * 0.64 - drifted(offset) + (1 - arrive) * stream.width * 0.1
-                - min(unit * 6, max(0, age) * unit * 0.5)
-            let bob = sin(input.time * 1.1 + Double(index) * 1.7) * unit * 0.8
-            let y = stream.middle(x) + bob + (rank.isMultiple(of: 2) ? -1 : 1) * unit * 3.2
-            let at = CGPoint(x: x, y: y)
-            spots.append(at)
-            let current = rank == 0
-            let fade = min(1, max(0, age / 0.35)) * max(0, 1 - Double(max(0, rank - 4)) * 0.3)
-            var layer = context
-            layer.opacity = context.opacity * fade
-            let wide = widths[offset] / 2 * (current ? 1.08 + 0.04 * input.beat * input.punch : 0.94)
-            // Rings spreading where the newest leaf touched the water.
-            if age < 1.6 {
-                for ring in 0..<3 {
-                    let spread = age - Double(ring) * 0.22
-                    guard spread > 0 else { continue }
-                    let r = wide * (1 + spread * 0.75)
-                    layer.stroke(Path(ellipseIn: CGRect(x: x - r, y: y - r * 0.4, width: r * 2, height: r * 0.8)),
-                                 with: .color(Self.paper.opacity(max(0, 0.7 - spread * 0.5))), lineWidth: 1.5)
+        /// A line as the rafts it takes: one, unless it is too long for the river.
+        func rafts(_ line: Int) -> [Raft] {
+            let bubbles = input.timeline.bubbles
+            var first = bubbles[..<line].reduce(0) { $0 + $1.line.words.count }
+            var result: [Raft] = [], group: [Word] = [], taken = 0.0
+            for word in bubbles[line].line.words {
+                let wide = padWidth(word) * 0.94
+                if !group.isEmpty, group.count == Self.aboard || taken + wide > stream.width * Self.room {
+                    result.append(Raft(words: group, first: first))
+                    first += group.count
+                    group = []
+                    taken = 0
                 }
+                group.append(word)
+                taken += wide
             }
-            var shadow = layer
-            shadow.addFilter(.shadow(color: Self.ink.opacity(0.45), radius: unit * 1.4, y: unit))
-            leaf(&shadow, at: at, rx: wide, squash: min(0.62, size * 1.15 / wide),
-                 turn: stream.slope(x) * 0.6 + sin(input.time * 0.4 + Double(index)) * 0.05,
-                 fill: current ? Self.deep : Self.deep.opacity(0.82), veins: 15, seed: index)
-            var lettering = layer
-            lettering.addFilter(.shadow(color: Self.ink.opacity(0.9), radius: 4, y: 1))
-            lettering.opacity = layer.opacity * (current ? 1 : 0.85)
-            lettering.translateBy(x: x, y: y)
-            let pop = current ? 1 + 0.12 * (1 - arrive) : 0.9
-            lettering.scaleBy(x: pop, y: pop)
-            lettering.draw(texts[offset], at: .zero)
+            if !group.isEmpty { result.append(Raft(words: group, first: first)) }
+            return result
         }
 
-        // The frog hops from the last leaf to the newest.
-        if let to = spots.last {
-            let from = spots.count > 1 ? spots[spots.count - 2] : to
-            let p = min(1, max(0, (input.time + Pop.lead - words[now].start) / 0.45))
-            let eased = p * p * (3 - 2 * p)
-            let perch = { (point: CGPoint) in CGPoint(x: point.x + unit * 2, y: point.y - unit * 5.4) }
-            let a = perch(from), b = perch(to)
-            let hop = sin(eased * .pi) * unit * 7
-            frog(&context, at: CGPoint(x: a.x + (b.x - a.x) * eased, y: a.y + (b.y - a.y) * eased - hop),
-                 size: unit * 2.5, stretch: sin(eased * .pi))
+        guard let line = input.timeline.bubbles.lastIndex(where: { $0.line.words.first.map { $0.start <= clock } == true })
+        else { return }
+        let here = rafts(line)
+        guard let place = here.lastIndex(where: { $0.words[0].start <= clock }) else { return }
+        let raft = here[place]
+        let before = place > 0 ? here[place - 1] : line > 0 ? rafts(line - 1).last : nil
+
+        /// Draws a raft's sung words where they rest, and says where each one is. The places are set
+        /// for the whole raft at once, so nothing is shoved along as words arrive.
+        @discardableResult
+        func float(_ raft: Raft, strength: Double, carried: Double) -> [CGPoint] {
+            let widths = raft.words.map(padWidth)
+            let total = widths.reduce(0) { $0 + $1 * 0.94 }
+            let drift = min(unit * 7, max(0, clock - raft.words[0].start) * unit * 0.6)
+            var x = stream.width * 0.5 - total / 2 - drift - carried
+            var spots: [CGPoint] = []
+            for (offset, word) in raft.words.enumerated() {
+                let index = raft.first + offset
+                let centre = x + widths[offset] * 0.47
+                x += widths[offset] * 0.94
+                let bob = sin(input.time * 0.9 + Double(index) * 1.7) * unit * 0.6
+                let at = CGPoint(x: centre, y: stream.middle(centre) + bob
+                                    + (offset.isMultiple(of: 2) ? -1 : 1) * unit * 3.2)
+                spots.append(at)
+                let age = clock - word.start
+                guard age >= 0, strength > 0 else { continue }
+                let arrive = 1 - pow(1 - min(1, age / 0.6), 3)
+                let current = offset + 1 == raft.words.count || raft.words[offset + 1].start > clock
+                var layer = context
+                layer.opacity = context.opacity * min(1, age / 0.3) * strength
+                // Surfaces from just under the water rather than sliding in.
+                let wide = widths[offset] / 2 * (0.9 + 0.1 * arrive)
+                    * (current ? 1.06 + 0.03 * input.beat * input.punch : 0.94)
+                if age < 1.6 {
+                    for ring in 0..<2 {
+                        let spread = age - Double(ring) * 0.3
+                        guard spread > 0 else { continue }
+                        let r = wide * (1 + spread * 0.5)
+                        layer.stroke(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r * 0.4, width: r * 2, height: r * 0.8)),
+                                     with: .color(Self.paper.opacity(max(0, 0.6 - spread * 0.4))), lineWidth: 1.5)
+                    }
+                }
+                var shadow = layer
+                shadow.addFilter(.shadow(color: Self.ink.opacity(0.45), radius: unit * 1.4, y: unit))
+                leaf(&shadow, at: at, rx: wide, squash: min(0.62, size * 1.15 / wide),
+                     turn: stream.slope(centre) * 0.6 + sin(input.time * 0.4 + Double(index)) * 0.04,
+                     fill: current ? Self.deep : Self.deep.opacity(0.82), veins: 15, seed: index)
+                var ink = layer
+                ink.addFilter(.shadow(color: Self.ink.opacity(0.9), radius: 4, y: 1))
+                ink.opacity = layer.opacity * (current ? 1 : 0.85)
+                ink.translateBy(x: at.x, y: at.y)
+                let rise = (1 - arrive) * unit * 1.2
+                ink.translateBy(x: 0, y: rise)
+                ink.draw(lettering(word), at: .zero)
+            }
+            return spots
         }
+
+        // The words just sung float off downstream as the next ones surface.
+        let since = clock - raft.words[0].start
+        // They are gone quickly, so two lines are never read over one another.
+        if let before, since < Self.leaving {
+            let p = max(0, since / Self.leaving)
+            float(before, strength: (1 - p) * (1 - p), carried: stream.width * 0.1 * p)
+        }
+        let spots = float(raft, strength: min(1, max(0, since / Self.leaving)), carried: 0)
+
+        // The frog hops at an easy pace, passing over words that come faster than it can jump.
+        var hops: [(word: Int, at: Double)] = []
+        for (offset, word) in raft.words.enumerated() where word.start <= clock {
+            if let last = hops.last, word.start - last.at < Self.hopEvery { continue }
+            hops.append((offset, word.start))
+        }
+        guard let hop = hops.last else { return }
+        let perch = { (point: CGPoint) in CGPoint(x: point.x + unit * 2, y: point.y - unit * 5.4) }
+        let to = perch(spots[hop.word])
+        let from = hops.count > 1 ? perch(spots[hops[hops.count - 2].word])
+            : CGPoint(x: to.x - unit * 9, y: to.y)
+        let p = min(1, max(0, (clock - hop.at) / 0.55))
+        let eased = p * p * (3 - 2 * p)
+        var visitor = context
+        if hops.count == 1 { visitor.opacity = context.opacity * min(1, p * 2) }
+        frog(&visitor, at: CGPoint(x: from.x + (to.x - from.x) * eased,
+                                   y: from.y + (to.y - from.y) * eased - sin(eased * .pi) * unit * 6),
+             size: unit * 2.5, stretch: sin(eased * .pi))
     }
+
+    /// How long one raft takes to give way to the next.
+    private static let leaving = 0.3
+    /// The shortest time between the frog's jumps.
+    private static let hopEvery = 0.75
 
     // MARK: - Painted things
 
@@ -325,12 +383,17 @@ struct LotusRiverView: View {
                    with: .color(.white))
     }
 
-    /// kopi's own seal, where a painting would carry one.
+    /// kopi's own seal, where a painting would carry one: the name in katakana, written downward.
     private func seal(_ context: inout GraphicsContext, _ size: CGSize, unit: Double) {
-        let box = CGRect(x: unit * 4, y: unit * 5, width: unit * 6.4, height: unit * 6.4)
-        let shape = Path(roundedRect: box, cornerRadius: unit * 0.9)
-        context.stroke(shape, with: .color(Self.gold), lineWidth: unit * 0.35)
-        context.draw(Text("ko\npi").font(.system(size: unit * 2.2, weight: .bold, design: .serif))
-            .foregroundColor(Self.gold), at: CGPoint(x: box.midX, y: box.midY))
+        let box = CGRect(x: unit * 4, y: unit * 5, width: unit * 4.6, height: unit * 10.4)
+        context.stroke(Path(roundedRect: box, cornerRadius: unit * 0.8), with: .color(Self.gold), lineWidth: unit * 0.35)
+        for (place, character) in ["コ", "ピ", "ー"].enumerated() {
+            var layer = context
+            layer.translateBy(x: box.midX, y: box.minY + box.height * (0.2 + 0.3 * Double(place)))
+            // The long-vowel stroke runs downward in vertical writing.
+            if character == "ー" { layer.rotate(by: .degrees(90)) }
+            layer.draw(Text(character).font(.custom("HiraMinProN-W6", fixedSize: unit * 2.9))
+                .foregroundColor(Self.gold), at: .zero)
+        }
     }
 }

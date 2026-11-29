@@ -19,7 +19,6 @@ struct FlightView: View {
     }
 
     private func stage(_ now: Int, size: CGSize) -> some View {
-        let word = input.words.stars[now].word
         // No beat shoves here: a jump on each hit reads as a glitch.
         let stops = Flight.stops(input.words.words.map(\.start))
         // The camera sets off as a phrase begins, following its first word.
@@ -47,7 +46,6 @@ struct FlightView: View {
                           camera: camera, center: center, half: half)
             }
         }
-        .opacity(input.presence(after: word))
     }
 
     // MARK: - Words

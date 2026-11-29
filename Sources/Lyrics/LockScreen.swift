@@ -6,8 +6,10 @@ import SwiftUI
 /// macOS has no public way to do this. The window is placed in a window-server space that sits above
 /// the lock screen, using private SkyLight calls, so a macOS update can break it. The approach and
 /// call signatures follow the MIT-licensed SkyLightWindow package by Lakr233.
-/// The lyrics window ignores all clicks and keys. A second, small window holds one show or hide
-/// button. Neither covers the password field.
+/// The lyrics window ignores all clicks and keys. While the Mac is left alone it covers the whole
+/// screen, so none of the wallpaper shows, and draws its own clock. The moment a key or the pointer
+/// is used it gets out of the way, showing the real clock and password field. A second, small window
+/// holds one show or hide button.
 @MainActor
 final class LockScreen {
     private let model: AppModel
@@ -16,6 +18,10 @@ final class LockScreen {
     private var watch: Timer?
     /// The buttons stay up until this moment even with the pointer elsewhere.
     private var keepUntil = Date.distantPast
+    private var pointer = CGPoint.zero
+    private var pointerMoved = Date.distantPast
+    /// The lyrics take the screen after this many quiet seconds.
+    private static let quiet = 5.0
     private var activity: NSObjectProtocol?
     private var observers: [NSObjectProtocol] = []
     private var space: SkyLightSpace?
@@ -86,8 +92,11 @@ final class LockScreen {
         }
         // Shown for a few seconds at first, then whenever the pointer comes near.
         keepUntil = Date().addingTimeInterval(5)
-        watch = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.revealButtons() }
+        pointer = NSEvent.mouseLocation
+        pointerMoved = Date()
+        LockCover.shared.covering = false
+        watch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.watchInput() }
         }
         // Keeps the app from being put to sleep while the screen is locked.
         activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep,
@@ -97,6 +106,7 @@ final class LockScreen {
     private func hide() {
         watch?.invalidate()
         watch = nil
+        LockCover.shared.covering = false
         for panel in panels { panel.close() }
         panels = []
         buttons = []
@@ -108,21 +118,36 @@ final class LockScreen {
         activity = nil
     }
 
-    private func revealButtons() {
+    /// Seconds since the keyboard, pointer or trackpad was last used.
+    private func idle() -> Double {
+        let now = NSEvent.mouseLocation
+        if hypot(now.x - pointer.x, now.y - pointer.y) > 2 {
+            pointer = now
+            pointerMoved = Date()
+        }
+        let kinds: [CGEventType] = [.keyDown, .flagsChanged, .mouseMoved, .leftMouseDown, .rightMouseDown,
+                                    .leftMouseDragged, .scrollWheel]
+        let events = kinds.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }
+        return min(events.min() ?? .infinity, Date().timeIntervalSince(pointerMoved))
+    }
+
+    private func watchInput() {
+        let covering = idle() > Self.quiet
+        if covering != LockCover.shared.covering { LockCover.shared.covering = covering }
         let pointer = NSEvent.mouseLocation
         for button in buttons {
             if button.frame.insetBy(dx: -140, dy: -110).contains(pointer) {
                 keepUntil = max(keepUntil, Date().addingTimeInterval(2))
             }
         }
-        let shown = Date() < keepUntil
+        let shown = !covering && Date() < keepUntil
         for button in buttons {
             // A faded button must not catch clicks.
             button.ignoresMouseEvents = !shown
             let wanted: CGFloat = shown ? 1 : 0
             guard abs(button.alphaValue - wanted) > 0.01 else { continue }
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.35
+                context.duration = 0.2
                 button.animator().alphaValue = wanted
             }
         }
@@ -171,34 +196,58 @@ final class LockScreen {
     }
 }
 
-/// The lyrics as drawn on the lock screen, fading out toward the window's edges so no line shows
-/// where it stops.
+/// Whether the lyrics currently have the whole locked screen.
+@MainActor
+final class LockCover: ObservableObject {
+    static let shared = LockCover()
+    @Published var covering = false
+}
+
+/// The lyrics as drawn on the lock screen: the whole screen, with a clock at the top.
 struct LockStage: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var cover = LockCover.shared
     @AppStorage("lockShown") private var shown = true
+    /// Draws as if the Mac had been left alone, for checking the picture.
+    var forceCover = false
 
     /// Styles that paint every part of the screen themselves.
     private var paintsAll: Bool { model.theme == .walk || model.theme == .river }
 
     var body: some View {
+        let visible = shown && model.isPlaying && (cover.covering || forceCover)
         GeometryReader { space in
             ZStack {
+                // Solid underneath everything, so the wallpaper never shows in patches.
+                Color.black
                 if !paintsAll { background }
-                // Lyrics stay in the middle, away from the clock and password; a style that is a
-                // whole picture fills the screen.
+                // Lyrics stay in the middle, below the clock; a style that is a whole picture fills
+                // the screen.
                 LiveStage(model: model, overlay: true, onLockScreen: true)
-                    .frame(width: space.size.width, height: space.size.height * (paintsAll ? 1 : 0.5))
+                    .frame(width: space.size.width, height: space.size.height * (paintsAll ? 1 : 0.62))
                     // Older lines fade out at the top of their band rather than being cut off.
                     .mask(LinearGradient(stops: [.init(color: paintsAll ? .black : .clear, location: 0),
-                                                 .init(color: .black, location: 0.16)],
+                                                 .init(color: .black, location: 0.14)],
                                          startPoint: .top, endPoint: .bottom))
-                    .position(x: space.size.width / 2, y: space.size.height * 0.5)
+                    .position(x: space.size.width / 2, y: space.size.height * (paintsAll ? 0.5 : 0.56))
+                // Shade at both ends keeps the clock and the hint readable over any picture.
+                LinearGradient(stops: [.init(color: .black.opacity(0.7), location: 0),
+                                       .init(color: .clear, location: 0.3),
+                                       .init(color: .clear, location: 0.84),
+                                       .init(color: .black.opacity(0.55), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                LockClock(size: space.size.height * 0.11)
+                    .position(x: space.size.width / 2, y: space.size.height * 0.13)
+                Text("Move the pointer to unlock")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.75))
+                    .position(x: space.size.width / 2, y: space.size.height * 0.95)
             }
             .frame(width: space.size.width, height: space.size.height)
         }
-        .mask { LockOpenings() }
-        .opacity(shown && model.isPlaying ? 1 : 0)
-        .animation(.easeInOut(duration: 0.4), value: shown && model.isPlaying)
+        .opacity(visible ? 1 : 0)
+        // Out of the way at once; back gently.
+        .animation(visible ? .easeInOut(duration: 0.7) : .easeOut(duration: 0.18), value: visible)
         .ignoresSafeArea()
     }
 
@@ -221,29 +270,21 @@ struct LockStage: View {
     }
 }
 
-/// Solid everywhere except soft openings where macOS draws the clock, the password field and the
-/// status symbols, so those show through untouched.
-private struct LockOpenings: View {
-    /// Center and half size of each opening, as fractions of the screen.
-    private static let openings: [(x: Double, y: Double, wide: Double, tall: Double)] = [
-        (0.5, 0.15, 0.3, 0.2),   // date and clock
-        (0.5, 0.87, 0.24, 0.2),  // picture, name and password field
-        (0.93, 0.02, 0.16, 0.08), // battery and network
-    ]
+private struct LockClock: View {
+    var size: Double
 
     var body: some View {
-        Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black))
-            for opening in Self.openings {
-                var hole = context
-                hole.blendMode = .destinationOut
-                hole.translateBy(x: size.width * opening.x, y: size.height * opening.y)
-                hole.scaleBy(x: size.width * opening.wide, y: size.height * opening.tall)
-                hole.fill(Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2)), with: .radialGradient(
-                    Gradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55),
-                                     .init(color: .clear, location: 1)]),
-                    center: .zero, startRadius: 0, endRadius: 1))
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            VStack(spacing: 0) {
+                Text(context.date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                    .font(.system(size: size * 0.24, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+                Text(context.date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()))
+                    .font(.system(size: size, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
             }
+            .shadow(color: .black.opacity(0.35), radius: 12, y: 3)
         }
     }
 }

@@ -74,7 +74,8 @@ struct LiveStage: View {
                        heard: heard, punch: model.punch, maps: model.maps, // A dark backdrop on the lock screen would hide the password field.
                        // The cover wallpaper is already dimmed, and a dark layer would hide it.
                        darken: overlay && darkStage && !onLockScreen && windowTextSize == nil
-                           && !(coverWallpaper && model.artwork != nil))
+                           && !(coverWallpaper && model.artwork != nil),
+                       onDesktop: overlay && windowTextSize == nil)
         } else if model.theme != .messages {
             // Other styles say what they are waiting for in a small plain label, not a message.
             StatusPill(phase: model.phase)
@@ -142,10 +143,17 @@ struct LiveEdgeLight: View {
             EdgeLight(accent: SongStyle.accent(model.track), tempo: still ? nil : model.features.tempo,
                       lineStart: still ? nil : line, time: still ? 0 : time,
                       heard: still ? nil : model.listener.pulse(at: context.date), punch: still ? 0 : model.punch)
+                .opacity(quietFade(at: time))
         }
         // Nothing glows while music is paused or absent.
         .opacity(model.isPlaying && !model.isBrowsing && !model.isTapping ? 1 : 0)
         .animation(.easeInOut(duration: 0.6), value: model.isPlaying)
         .ignoresSafeArea()
+    }
+
+    /// The light leaves with the lyrics through a long blank pause.
+    private func quietFade(at time: Double) -> Double {
+        if case .ready(let timeline) = model.phase { return timeline.presence(at: time) }
+        return 1
     }
 }

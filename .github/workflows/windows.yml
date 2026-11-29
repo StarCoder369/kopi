@@ -1,0 +1,43 @@
+name: Windows
+
+# Builds the Windows installer. Run it from the Actions tab, or push a change under windows/.
+# The installer is kept with the run; it is not attached to a release.
+on:
+  push:
+    branches: [main]
+    paths: ["windows/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check the lyrics logic
+        run: node --test test/core.test.js
+
+      - name: Check the music reader
+        run: cargo test --manifest-path media/Cargo.toml
+
+      - name: Build the installer
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kopi-windows
+          path: windows/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error

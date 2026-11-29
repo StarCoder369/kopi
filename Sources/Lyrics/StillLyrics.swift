@@ -9,8 +9,7 @@ struct StillLyrics: View {
     var body: some View {
         GeometryReader { space in
             let unit = min(space.size.width, space.size.height * 1.6) * 0.055
-            if let bubble = input.timeline.visible(at: input.time + Pop.lead, limit: 1).last,
-               let last = bubble.line.words.last {
+            if let bubble = input.timeline.visible(at: input.time + Pop.lead, limit: 1).last {
                 WordFlow(spacing: unit * 0.3) {
                     ForEach(Array(bubble.line.words.enumerated()), id: \.offset) { _, word in
                         Text(word.text)
@@ -27,7 +26,6 @@ struct StillLyrics: View {
                     .strokeBorder(input.accent.opacity(0.7), lineWidth: 2))
                 .id(bubble.id)
                 .transition(.opacity)
-                .opacity(input.presence(after: last))
                 .frame(width: space.size.width, height: space.size.height)
                 .animation(.easeOut(duration: 0.2), value: bubble.id)
             }

@@ -17,6 +17,8 @@ struct ThemeScene: View {
     var darken = false
     /// Draws the still version whatever the system setting, for checking it.
     var forceStill = false
+    /// Drawn over the user's desktop, where a style must leave room around itself.
+    var onDesktop = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var input: SceneInput {
@@ -26,13 +28,15 @@ struct ThemeScene: View {
 
     var body: some View {
         ZStack {
-            if darken, theme.wantsDarkStage, timeline.singing(at: time) > 0 || !timeline.visible(at: time).isEmpty {
+            if darken, theme.wantsDarkStage {
                 Color.black.opacity(0.84)
             }
             // Drawn on the graphics chip, which handles big moving lettering far better than the processor.
             if reduceMotion || forceStill { StillLyrics(input: input) }
             else if theme.drawsOnGPU { scene.drawingGroup() } else { scene }
         }
+        // Every style leaves the screen through a long blank pause.
+        .opacity(timeline.presence(at: time + Pop.lead))
     }
 
     @ViewBuilder
@@ -47,6 +51,8 @@ struct ThemeScene: View {
         case .river: LotusRiverView(input: input)
         case .flight: FlightView(input: input)
         case .orbit: OrbitView(input: input)
+        case .cut: CutSheetView(input: input, onDesktop: onDesktop)
+        case .rings: RingAroundView(input: input, onDesktop: onDesktop)
         }
     }
 }

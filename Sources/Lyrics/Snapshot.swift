@@ -211,6 +211,53 @@ enum Snapshot {
            let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
             try? png.write(to: folder.appendingPathComponent("depth.png"))
         }
+        // A quick line, so the river can be checked when words come fast.
+        let quick = LRCParser.parse("[00:01.00]we run and run and never stop to count the steps we take\n[00:04.00]stay a while",
+                                    trackDuration: 10)
+        let river = VStack(spacing: 6) {
+            ForEach([[1.3, 2.0, 2.6], [3.4, 4.15, 5.6]], id: \.self) { row in
+                HStack(spacing: 6) {
+                    ForEach(row, id: \.self) { moment in
+                        ThemeScene(theme: .river, words: WordTrack(lines: quick), timeline: ChatTimeline(lines: quick),
+                                   track: Demo.track, accent: .blue, tempo: 100, time: moment, punch: 0.8, maps: [:])
+                            .frame(width: 735, height: 478).background(Color.black).clipped()
+                    }
+                }
+            }
+        }
+        if let image = ImageRenderer(content: river).cgImage,
+           let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+            try? png.write(to: folder.appendingPathComponent("river.png"))
+        }
+        let motion = VStack(spacing: 6) {
+            ForEach([Theme.cut, .rings], id: \.self) { theme in
+                ForEach([[1.5, 2.3, 3.4], [4.25, 5.9, 9.6]], id: \.self) { row in
+                    HStack(spacing: 6) {
+                        ForEach(row, id: \.self) { moment in
+                            ThemeScene(theme: theme, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait),
+                                       track: Demo.track, accent: Color(red: 0.95, green: 0.35, blue: 0.3), tempo: 100,
+                                       time: moment, punch: 0.8, maps: [:])
+                                .frame(width: 640, height: 400)
+                                .background(Color.black).clipped()
+                                .environment(\.colorScheme, .dark)
+                        }
+                    }
+                }
+                HStack(spacing: 6) {
+                    ForEach([3.4, 5.9], id: \.self) { moment in
+                        ThemeScene(theme: theme, words: WordTrack(lines: wait), timeline: ChatTimeline(lines: wait),
+                                   track: Demo.track, accent: Color(red: 0.3, green: 0.65, blue: 1), tempo: 100,
+                                   time: moment, punch: 0.8, maps: [:], darken: true, onDesktop: true)
+                            .frame(width: 963, height: 600)
+                            .background(Color(red: 0.35, green: 0.45, blue: 0.55)).clipped()
+                    }
+                }
+            }
+        }
+        if let image = ImageRenderer(content: motion).cgImage,
+           let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+            try? png.write(to: folder.appendingPathComponent("motion.png"))
+        }
         let menuModel = AppModel()
         menuModel.setDemo(true)
         await shoot(MenuPanel(model: menuModel, delegate: AppDelegate()), size: NSSize(width: 320, height: 440),
@@ -224,9 +271,18 @@ enum Snapshot {
                             Circle().fill(.white).frame(width: 56, height: 56)
                             Capsule().fill(.white.opacity(0.8)).frame(width: 200, height: 32).padding(.bottom, 60)
                         }
-                        LockStage(model: menuModel)
+                        LockStage(model: menuModel, forceCover: true)
                     },
                     size: NSSize(width: 1470, height: 956), to: folder.appendingPathComponent("lock.png"))
+        for theme in ["Cut sheet", "Ring around"] {
+            UserDefaults.standard.setVolatileDomain(
+                UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+                    .merging(["theme": theme]) { $1 }, forName: UserDefaults.argumentDomain)
+            let model = AppModel()
+            model.setDemo(true)
+            await shoot(LockStage(model: model, forceCover: true), size: NSSize(width: 1470, height: 956),
+                        to: folder.appendingPathComponent("lock-\(theme).png"))
+        }
         await shoot(WindowStage(model: menuModel, showsControls: true), size: NSSize(width: 460, height: 680),
                     to: folder.appendingPathComponent("window.png"))
         for step in [0, 2] {

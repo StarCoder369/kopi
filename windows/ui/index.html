@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kopi</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  canvas { display: block; width: 100%; height: 100%; }
+  /* In a browser there is no desktop behind, so stand one in. */
+  body.preview { background: #54687d; }
+  #status {
+    position: fixed; left: 50%; bottom: 12vh; transform: translateX(-50%);
+    padding: 9px 16px; border-radius: 999px; background: rgba(0, 0, 0, .6); color: #fff;
+    border: 1px solid rgba(255, 255, 255, .14); white-space: nowrap;
+    font: 500 13px "Segoe UI", system-ui, sans-serif;
+  }
+  #status:empty { display: none; }
+</style>
+<canvas id="stage"></canvas>
+<div id="status" role="status"></div>
+<script type="module" src="main.js"></script>
+</html>

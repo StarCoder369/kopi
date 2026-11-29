@@ -1,0 +1,31 @@
+// Asks LRCLIB for line-timed lyrics. The song's title, artist and album are sent to that service.
+import { parse } from './lrc.js';
+
+const BASE = 'https://lrclib.net/api/';
+
+async function ask(path, query, request) {
+  const reply = await request(`${BASE}${path}?${new URLSearchParams(query)}`);
+  if (reply.status === 404) return null;
+  if (!reply.ok) throw new Error(`LRCLIB answered ${reply.status}`);
+  return reply.json();
+}
+
+/** { lines } when synced lyrics exist, otherwise { message } saying what there is. */
+export async function lyricsFor(track, request = fetch) {
+  const names = { track_name: track.title, artist_name: track.artist };
+  const exact = await ask('get', { ...names, album_name: track.album, duration: Math.round(track.duration) }, request);
+  let record = exact;
+  if (!exact?.syncedLyrics) {
+    // Search, accepting only versions of about the same length.
+    const found = (await ask('search', names, request)) ?? [];
+    const distance = r => Math.abs((r.duration ?? 0) - track.duration);
+    record = found.filter(r => r.syncedLyrics && distance(r) <= 3)
+      .sort((a, b) => distance(a) - distance(b))[0] ?? exact;
+  }
+  if (record?.syncedLyrics) {
+    const lines = parse(record.syncedLyrics, track.duration);
+    if (lines.some(line => line.words.length)) return { lines };
+  }
+  if (record?.instrumental) return { message: 'Instrumental' };
+  return { message: record?.plainLyrics ? 'These lyrics have no timing' : 'No lyrics found' };
+}

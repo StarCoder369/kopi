@@ -41,7 +41,6 @@ struct OrbitView: View {
     private func draw(_ context: inout GraphicsContext, _ size: CGSize) {
             guard let now = input.words.index(at: input.time + Pop.lead) else { return }
             let word = input.words.stars[now].word
-            context.opacity = input.presence(after: word)
             let center = CGPoint(x: size.width / 2, y: size.height / 2)
             let radius = min(size.height * 0.36, size.width * 0.28) * (1 + 0.05 * input.beat * input.punch)
             let spin = input.time * (0.25 + 0.7 * input.punch)

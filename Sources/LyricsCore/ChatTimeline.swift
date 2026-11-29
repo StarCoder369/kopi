@@ -90,6 +90,25 @@ public struct ChatTimeline: Equatable, Sendable {
         line.words.last.map { min($0.end, $0.start + Self.tail) } ?? line.start
     }
 
+    /// A blank stretch begins to fade this long after a line, and takes this long to go.
+    static let fadeAfter = 4.0
+    static let fading = 0.8
+
+    /// How much of a style shows: 1 around singing, 0 through a long blank pause, before the first
+    /// line and after the last.
+    public func presence(at time: Double) -> Double {
+        let count = bubbles.prefix { $0.line.start <= time }.count
+        let next = count < bubbles.count ? bubbles[count].line.start : .infinity
+        // Back just before the next line.
+        let arriving = max(0, min(1, 1 - (next - time) / Self.settle))
+        guard count > 0 else { return arriving }
+        let line = bubbles[count - 1].line
+        // A note really held is still singing, up to a limit.
+        let end = line.words.last.map { min($0.end, $0.start + LRCParser.longestHold) } ?? line.start
+        guard next - end >= Self.longGap else { return 1 }
+        return max(arriving, min(1, max(0, 1 - (time - end - Self.fadeAfter) / Self.fading)))
+    }
+
     /// The newest bubbles already being sung, oldest first.
     public func visible(at time: Double, limit: Int = 12) -> [Bubble] {
         let count = bubbles.prefix { $0.line.start <= time }.count

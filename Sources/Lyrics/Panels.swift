@@ -129,7 +129,7 @@ struct ScreenPanel: View {
                         .padding(.leading, 14)
                 }
             }
-            Text("Anyone who sees your locked Mac can read them. Uses a private macOS feature that an update can break. Keyboard shortcuts do not work while locked; use the button on the lock screen.")
+            Text("Anyone who sees your locked Mac can read them. Uses a private macOS feature that an update can break. Move the pointer or press a key to see the password field. Keyboard shortcuts do not work while locked; use the button on the lock screen.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

@@ -274,7 +274,7 @@ struct MapWalkView: View {
         // Each new walk fades in, so the move back to the start is never seen as a leap.
         let arriving = Ease.out((input.time + Pop.lead - words[first].start) / 0.6)
         return View3D(transform: camera, progress: progress(input.time), now: now,
-                      presence: input.presence(after: words[now]) * arriving)
+                      presence: arriving)
     }
 
     private func draw(_ context: inout GraphicsContext, _ size: CGSize, view: View3D, map: WalkMap, name: String) {
