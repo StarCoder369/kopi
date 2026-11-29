@@ -4,6 +4,11 @@ import { parse } from '../ui/core/lrc.js';
 import { song, presence, visible } from '../ui/core/timeline.js';
 import { playbackClock } from '../ui/core/clock.js';
 import { lyricsFor } from '../ui/core/lyrics.js';
+import { accentHue } from '../ui/core/palette.js';
+import { effectFor, automaticStyle, intensity } from '../ui/core/effects.js';
+import { read, write, offsetFor, setOffset } from '../ui/core/settings.js';
+import { newestAfter } from '../ui/core/updates.js';
+import { STYLES } from '../ui/styles/index.js';
 
 const held = parse('[00:10.00]stay with me\n[00:15.00]next', 20)[0].words;
 
@@ -64,4 +69,75 @@ test('search picks the version closest in length', async () => {
       ] };
   const answer = await lyricsFor({ title: 'a', artist: 'b', album: '', duration: 100 }, request);
   assert.equal(answer.lines[0].text, 'right one');
+});
+
+/** 576 pixels cycling through the given colors, as RGBA bytes. */
+const picture = (...colors) =>
+  Uint8ClampedArray.from(Array.from({ length: 576 }, (_, i) => [...colors[i % colors.length], 255]).flat());
+
+test('the main color of a cover is found', () => {
+  const hue = accentHue(picture([200, 20, 20], [200, 20, 20], [120, 120, 120]));
+  assert.ok(hue < 11 || hue > 349);
+});
+
+test('gray covers give no color', () => {
+  assert.equal(accentHue(picture([128, 128, 128])), null);
+});
+
+test('word effects follow word forms', () => {
+  assert.equal(effectFor("Fallin',"), 'fall');
+  assert.equal(effectFor('hearts'), 'love');
+  assert.equal(effectFor('paper'), null);
+});
+
+test('automatic picks sky songs and calm songs', () => {
+  const sky = parse('[00:01.00]stars in the night sky\n[00:05.00]the moon and stars', 10);
+  assert.equal(automaticStyle(sky, 0.2), 'constellation');
+  assert.equal(automaticStyle(parse('[00:01.00]paper kites', 10), 0.2), 'messages');
+  assert.equal(intensity(parse('[00:01.00]paper kites', 10)), 0.35);
+});
+
+test('settings keep good values and ignore bad ones', () => {
+  const store = new Map();
+  const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
+  write({ style: 'cut', textSize: 'huge' }, storage);
+  assert.equal(read(storage).style, 'cut');
+  assert.equal(read(storage).textSize, 24);
+  setOffset('a', 1.5, storage);
+  assert.equal(offsetFor('a', storage), 1.5);
+  setOffset('a', 0, storage);
+  assert.equal(offsetFor('a', storage), 0);
+});
+
+test('only newer Windows releases count as updates', () => {
+  const releases = [{ tag_name: 'v9.0.0' }, { tag_name: 'windows-v0.2.0' }, { tag_name: 'windows-v0.10.0' }];
+  assert.equal(newestAfter('0.2.0', releases), '0.10.0');
+  assert.equal(newestAfter('0.10.0', releases), null);
+});
+
+/** A drawing surface that accepts every call, to run each style without a screen. */
+function blank() {
+  const context = new Proxy({}, {
+    get: (target, name) => name in target ? target[name]
+      : name === 'measureText' ? text => ({ width: text.length * 10, actualBoundingBoxAscent: 70, actualBoundingBoxDescent: 10 })
+      : /Gradient$/.test(name) ? () => ({ addColorStop() {} })
+      : (...args) => { for (const value of args) if (typeof value === 'number') assert.ok(Number.isFinite(value), `${String(name)} got ${value}`); },
+    set: (target, name, value) => { target[name] = value; return true; },
+  });
+  context.globalAlpha = 1;
+  return context;
+}
+
+test('every style draws every moment of a song', () => {
+  globalThis.Path2D ??= class { moveTo() {} arc() {} };
+  const track = song(parse('[00:01.00]we fly and fall\n[00:03.00]break my heart in the burning rain tonight again and again\n'
+    + '[00:05.00]\n[00:20.00]stay', 25));
+  for (const style of STYLES) {
+    for (let time = 0; time < 25; time += 0.11) {
+      for (const onDesktop of [true, false]) {
+        style.draw(blank(), { track, time, width: 1280, height: 720, hue: 200, punch: 0.8, beat: 0, onDesktop,
+                              effects: true, options: { layout: 'playful', textSize: 24, wordByWord: true } });
+      }
+    }
+  }
 });

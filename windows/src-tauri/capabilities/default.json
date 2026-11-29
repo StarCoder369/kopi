@@ -1,6 +1,13 @@
 {
   "identifier": "default",
-  "description": "The overlay only listens for the style chosen in the tray menu.",
-  "windows": ["overlay"],
-  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+  "description": "kopi's two windows tell each other when a setting changes.",
+  "windows": [
+    "overlay",
+    "main"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:event:allow-emit"
+  ]
 }

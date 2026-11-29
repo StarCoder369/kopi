@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>kopi</title>
+<link rel="stylesheet" href="app.css">
+<canvas id="stage" aria-hidden="true"></canvas>
+
+<div class="top">
+  <div class="glass name"><strong id="style-name"></strong><span id="style-blurb"></span></div>
+  <nav class="glass" aria-label="Panels">
+    <button type="button" data-panel="look" aria-expanded="false">Look</button>
+    <button type="button" data-panel="settings" aria-expanded="false">Settings</button>
+    <button type="button" data-panel="song" aria-expanded="false">This song</button>
+  </nav>
+</div>
+
+<aside id="panel" class="glass" hidden aria-labelledby="panel-title">
+  <div class="panel-head"><h1 id="panel-title"></h1><button type="button" id="close">Done</button></div>
+  <div id="panel-body"></div>
+</aside>
+
+<div class="bottom">
+  <div class="glass dock" id="dock" role="group" aria-label="Styles"></div>
+  <div class="glass bar">
+    <div class="song"><strong id="song-title">Nothing playing</strong><span id="song-detail">Play a song in Spotify or Apple Music</span></div>
+    <button type="button" data-control="previous" aria-label="Previous song">&#x23EE;&#xFE0E;</button>
+    <button type="button" data-control="toggle" id="play" aria-label="Play or pause">&#x23EF;&#xFE0E;</button>
+    <button type="button" data-control="next" aria-label="Next song">&#x23ED;&#xFE0E;</button>
+    <button type="button" id="shown" class="strong" aria-pressed="true">Lyrics on</button>
+  </div>
+</div>
+<script type="module" src="app.js"></script>
+</html>

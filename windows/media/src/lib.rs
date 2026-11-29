@@ -55,6 +55,28 @@ pub fn now_playing() -> Result<Option<Track>, String> {
     Ok(None)
 }
 
+/// The album cover of the song with this title, as picture bytes. Empty when there is none.
+#[cfg(windows)]
+pub fn cover(title: &str) -> Result<Vec<u8>, String> {
+    system::cover(title).map_err(|error| error.message())
+}
+
+#[cfg(not(windows))]
+pub fn cover(_title: &str) -> Result<Vec<u8>, String> {
+    Ok(Vec::new())
+}
+
+/// Presses play or pause, or skips, on the player kopi is following.
+#[cfg(windows)]
+pub fn control(action: &str) -> Result<(), String> {
+    system::control(action).map_err(|error| error.message())
+}
+
+#[cfg(not(windows))]
+pub fn control(_action: &str) -> Result<(), String> {
+    Ok(())
+}
+
 #[cfg(windows)]
 mod system {
     use super::{advanced, player_name, split_artist, Track};
@@ -64,6 +86,62 @@ mod system {
         GlobalSystemMediaTransportControlsSessionManager as Manager,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
     };
+    use windows::Storage::Streams::DataReader;
+
+    /// A cover larger than this is not read.
+    const LARGEST_COVER: u64 = 8 * 1024 * 1024;
+
+    pub fn control(action: &str) -> Result<()> {
+        let sessions = Manager::RequestAsync()?.get()?.GetSessions()?;
+        let mut chosen = None;
+        for index in 0..sessions.Size()? {
+            let session = sessions.GetAt(index)?;
+            if player_name(&session.SourceAppUserModelId()?.to_string()).is_none() {
+                continue;
+            }
+            // A playing player wins over a paused one.
+            let playing = session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
+            if playing || chosen.is_none() {
+                chosen = Some(session);
+            }
+            if playing {
+                break;
+            }
+        }
+        let Some(session) = chosen else { return Ok(()) };
+        match action {
+            "toggle" => session.TryTogglePlayPauseAsync()?.get()?,
+            "next" => session.TrySkipNextAsync()?.get()?,
+            "previous" => session.TrySkipPreviousAsync()?.get()?,
+            _ => false,
+        };
+        Ok(())
+    }
+
+    pub fn cover(title: &str) -> Result<Vec<u8>> {
+        let sessions = Manager::RequestAsync()?.get()?.GetSessions()?;
+        for index in 0..sessions.Size()? {
+            let session = sessions.GetAt(index)?;
+            if player_name(&session.SourceAppUserModelId()?.to_string()).is_none() {
+                continue;
+            }
+            let media = session.TryGetMediaPropertiesAsync()?.get()?;
+            if media.Title()?.to_string() != title {
+                continue;
+            }
+            let stream = media.Thumbnail()?.OpenReadAsync()?.get()?;
+            let size = stream.Size()?;
+            if size == 0 || size > LARGEST_COVER {
+                continue;
+            }
+            let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0)?)?;
+            let loaded = reader.LoadAsync(size as u32)?.get()?;
+            let mut bytes = vec![0; loaded as usize];
+            reader.ReadBytes(&mut bytes)?;
+            return Ok(bytes);
+        }
+        Ok(Vec::new())
+    }
 
     /// Windows counts time in tenths of a microsecond.
     const TICKS: f64 = 10_000_000.0;
