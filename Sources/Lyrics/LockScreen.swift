@@ -20,8 +20,11 @@ final class LockScreen {
     private var keepUntil = Date.distantPast
     private var pointer = CGPoint.zero
     private var pointerMoved = Date.distantPast
-    /// The lyrics take the screen after this many quiet seconds.
-    private static let quiet = 5.0
+    private var lockedAt = Date.distantPast
+    /// After the pointer or a key is used, the lyrics come back following this many quiet seconds.
+    private static let quiet = 3.0
+    /// Input this soon after locking belongs to the act of locking, such as the keys that did it.
+    private static let settling = 1.0
     private var activity: NSObjectProtocol?
     private var observers: [NSObjectProtocol] = []
     private var space: SkyLightSpace?
@@ -85,7 +88,7 @@ final class LockScreen {
                                    width: size.width, height: size.height), display: true)
             for window in [panel, button] {
                 window.orderFrontRegardless()
-                SyncLog.write("lock screen: window placed, result \(space.add(window))")
+                SyncLog.write("lock screen: window placed, result \(space.add(window)), playing=\(model.isPlaying)")
                 panels.append(window)
             }
             buttons.append(button)
@@ -93,8 +96,10 @@ final class LockScreen {
         // Shown for a few seconds at first, then whenever the pointer comes near.
         keepUntil = Date().addingTimeInterval(5)
         pointer = NSEvent.mouseLocation
-        pointerMoved = Date()
-        LockCover.shared.covering = false
+        pointerMoved = .distantPast
+        lockedAt = Date()
+        // The lyrics show straight away.
+        LockCover.shared.covering = true
         watch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.watchInput() }
         }
@@ -132,8 +137,14 @@ final class LockScreen {
     }
 
     private func watchInput() {
-        let covering = idle() > Self.quiet
-        if covering != LockCover.shared.covering { LockCover.shared.covering = covering }
+        let still = idle()
+        // Nothing touched since the lock settled, or left alone again for a moment.
+        let untouched = Date().addingTimeInterval(-still) < lockedAt.addingTimeInterval(Self.settling)
+        let covering = untouched || still > Self.quiet
+        if covering != LockCover.shared.covering {
+            LockCover.shared.covering = covering
+            SyncLog.write("lock screen: lyrics \(covering ? "covering" : "stepped aside") after \(Int(still)) s quiet, playing=\(model.isPlaying)")
+        }
         let pointer = NSEvent.mouseLocation
         for button in buttons {
             if button.frame.insetBy(dx: -140, dy: -110).contains(pointer) {
