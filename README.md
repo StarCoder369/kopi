@@ -1,0 +1,1 @@
+hiya this is kopi, a free open source lyrics display inspired by [verci](verci.xyz). yes this is built with ai, but hopefully it isnt low quality slop, and is rather a usable high quality app. if ur interested in technical or more details, find it at kopi-lyrics.vercel.app or read below for some ai descriptions :D 
