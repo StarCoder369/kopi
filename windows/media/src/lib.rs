@@ -3,6 +3,8 @@
 
 use serde::Serialize;
 
+pub mod netease;
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Track {
     pub player: String,

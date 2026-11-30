@@ -1,7 +1,7 @@
 // Follows the music player: the song, its lyrics, its color and where it has got to.
 import { song } from './timeline.js';
 import { playbackClock } from './clock.js';
-import { lyricsFor } from './lyrics.js';
+import { bestLyrics } from './sources.js';
 import { PLAIN_HUE, coverHue } from './palette.js';
 
 const UNREACHABLE = 'Could not reach the lyrics service';
@@ -17,7 +17,8 @@ const KEPT = 100;
 /** Failed readings in a row, about seven seconds, before the last song is let go. */
 const FAILURES = 10;
 
-export function player(invoke, changed = () => {}, { lookUp = lyricsFor, now = seconds } = {}) {
+export function player(invoke, changed = () => {}, { now = seconds,
+  lookUp = (track, early) => bestLyrics(track, { invoke, early }) } = {}) {
   const clock = playbackClock();
   const answers = new Map();
   /** The newest lookup: the length it asked about, and when to try again if it failed. */
@@ -59,7 +60,10 @@ export function player(invoke, changed = () => {}, { lookUp = lyricsFor, now = s
     try {
       const known = answers.get(key);
       const answer = known && Math.abs(known.duration - track.duration) <= SAME_LENGTH
-        ? known.answer : await lookUp(track);
+        ? known.answer : await lookUp(track, first => {
+          // Line timing to show while word timing is still being looked for.
+          if (mine === ticket) { state.lyrics = song(first.lines); say(''); }
+        });
       answers.set(key, { duration: track.duration, answer });
       // The oldest goes, so a program left running for days does not keep every song.
       if (answers.size > KEPT) answers.delete(answers.keys().next().value);

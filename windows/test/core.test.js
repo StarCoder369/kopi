@@ -18,6 +18,8 @@ import { ready } from '../ui/core/maps.js';
 import { MAP_FILES } from '../ui/core/place-list.js';
 import { STEPS, playerLine } from '../ui/core/tour.js';
 import { stateOf, advice, report } from '../ui/core/players.js';
+import { parseYRC, parseTTML, matches, withoutCredits } from '../ui/core/words.js';
+import { bestLyrics } from '../ui/core/sources.js';
 
 const held = parse('[00:10.00]stay with me\n[00:15.00]next', 20)[0].words;
 
@@ -334,4 +336,53 @@ test('the player details say why no song shows, without naming songs', () => {
   assert.match(advice([{ ...spotify, problem: 'refused' }], ''), /refused/);
   assert.match(advice(null, 'broken'), /broken/);
   assert.match(report('1.0.1', [browser, spotify], ''), /Spotify\.exe \| Spotify \| not playing \| no song/);
+});
+
+test('NetEase word timing joins syllables and marks breaks', () => {
+  const lines = parseYRC('{"t":0}\n[1000,900](1000,200,0)pa(1200,200,0)per (1400,500,0)kite\n[12000,500](12000,500,0)again');
+  assert.deepEqual(lines.map(line => line.text), ['paper kite', '', 'again']);
+  assert.deepEqual(lines[0].words.map(word => [word.text, word.start, word.end]), [['paper', 1, 1.4], ['kite', 1.4, 1.9]]);
+});
+
+test('database word timing leaves out translations and keeps spaces', () => {
+  const lines = parseTTML('<?xml version="1.0"?><tt><body><div><p begin="1s" end="3s">'
+    + '<span begin="00:01.000" end="00:01.400">pa</span><span begin="00:01.400" end="00:01.800">per</span> '
+    + '<span begin="00:02.000" end="00:02.500">kite &amp; string</span>'
+    + '<span ttm:role="x-translation">other words</span><span ttm:role="x-bg"><span begin="1" end="2">echo</span></span>'
+    + '</p></div></body></tt>');
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].text, 'paper kite & string');
+  assert.deepEqual(lines[0].words.map(word => word.start), [1, 2]);
+});
+
+test('only the same song by the same artist is taken', () => {
+  const track = { title: 'Paper Kite - Remastered', artist: 'The Folders', duration: 100 };
+  const song = { id: 1, name: 'Paper Kite (live)', artists: [{ name: 'Folders' }], duration: 101_000 };
+  assert.ok(matches(song, track));
+  assert.ok(!matches({ ...song, duration: 110_000 }, track));
+  assert.ok(!matches({ ...song, artists: [{ name: 'Other' }] }, track));
+  assert.ok(!matches(song, { ...track, artist: '' }));
+  assert.equal(withoutCredits('[00:01.00] Lyrics by: someone\n[00:02.00]paper kite'), '[00:02.00]paper kite');
+});
+
+test('word timing wins, and line timing shows while it is looked for', async () => {
+  const track = { title: 'paper kite', artist: 'folders', album: '', duration: 20 };
+  const lrclib = { ok: true, status: 200, json: async () => ({ syncedLyrics: '[00:01.00]paper kite', duration: 20 }) };
+  const request = async url => (url.includes('lrclib') ? lrclib : { ok: false, status: 404 });
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const invoke = async name => {
+    if (name === 'netease_search') {
+      await held;
+      return JSON.stringify({ result: { songs: [{ id: 7, name: 'paper kite', artists: [{ name: 'folders' }], duration: 20_000 }] } });
+    }
+    return JSON.stringify({ yrc: { lyric: '[5000,500](5000,500,0)kite' } });
+  };
+  const shown = [];
+  const answer = bestLyrics(track, { invoke, request, early: first => { shown.push(first); release(); } });
+  assert.equal((await answer).lines[0].words[0].start, 5);
+  assert.equal(shown.length, 1);
+  // With NetEase out of reach, LRCLIB still answers.
+  const alone = await bestLyrics(track, { invoke: async () => { throw new Error('no'); }, request });
+  assert.equal(alone.lines[0].words[0].start, 1);
 });

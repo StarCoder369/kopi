@@ -449,7 +449,8 @@ function settingsPanel() {
     keys,
     el('h2', 'Updates'),
     updates,
-    el('span', "To find lyrics, the song's title, artist, album and length are sent to LRCLIB.", 'note'),
+    el('span', "To find lyrics, the song's title and artist go to NetEase, and with its album and length to LRCLIB. "
+      + 'A NetEase song number goes to the AMLL database on GitHub.', 'note'),
   ];
 }
 

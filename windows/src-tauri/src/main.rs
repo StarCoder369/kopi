@@ -57,6 +57,17 @@ fn media_seen() -> Result<Vec<kopi_media::Seen>, String> {
     kopi_media::seen()
 }
 
+/// NetEase's replies cannot be read from the page, so kopi asks for it. Only these two questions.
+#[tauri::command(async)]
+fn netease_search(query: String) -> Result<String, String> {
+    kopi_media::netease::search(&query)
+}
+
+#[tauri::command(async)]
+fn netease_lyric(id: u64) -> Result<String, String> {
+    kopi_media::netease::lyric(id)
+}
+
 #[tauri::command(async)]
 fn cover(title: String) -> Result<tauri::ipc::Response, String> {
     kopi_media::cover(&title).map(tauri::ipc::Response::new)
@@ -340,7 +351,7 @@ fn main() {
         .manage(Display::default())
         .manage(Moved::default())
         .invoke_handler(tauri::generate_handler![
-            now_playing, media_seen, cover, control, monitors, set_display, set_shortcuts, autostart, set_autostart,
+            now_playing, media_seen, netease_search, netease_lyric, cover, control, monitors, set_display, set_shortcuts, autostart, set_autostart,
             version, open_downloads, step_aside, set_wallpaper, full_screen,
             keep_awake
         ])
