@@ -1,8 +1,8 @@
 # kopi
 
-hiya this is kopi, a free open source lyrics display inspired by [verci](https://www.verci.xyz). yes this is built with ai, but hopefully it isnt low quality slop, and is rather a usable high quality app. if ur interested in technical or more details, find it at [kopi-lyrics.vercel.app](https://kopi-lyrics.vercel.app) or read below for some ai descriptions :D
+hiya this is kopi, a free open source lyrics display inspired by [verci](https://www.verci.xyz). yes this is built with ai, but hopefully it isnt low quality slop, and is rather a usable high quality app. if ur interested in technical or more details, find it at [kopi-lyrics.vercel.app](https://kopi-lyrics.vercel.app).
 
-**Download:** [Mac](https://github.com/amnotpopichu/kopi/releases/latest) · [Windows (early test)](https://github.com/amnotpopichu/kopi/releases/tag/windows-v0.2.2)
+**Download:** [Mac](https://github.com/amnotpopichu/kopi/releases/latest) · [Windows (not as good as mac)](https://github.com/amnotpopichu/kopi/releases/tag/windows-v0.2.2)
 
 | | |
 |---|---|
@@ -10,48 +10,37 @@ hiya this is kopi, a free open source lyrics display inspired by [verci](https:/
 | ![Cut sheet](site/media/cut.jpg) Cut sheet | ![Fly-through](site/media/fly.jpg) Fly-through |
 | ![Constellation](site/media/constellation.jpg) Constellation | ![Cover art](site/media/cover.jpg) Cover art |
 
+
 ## What it does
 
-- Shows synced lyrics over your desktop while Spotify or Apple Music plays
-- Moves each word as it is sung, in a style you pick or one chosen for the song
-- On Mac: a lyrics window, lock screen lyrics, album cover wallpaper, edge light and shortcuts
-- Hides when the music pauses or the song goes quiet
+kopi is an app that displays your lyrics on your screen in an aesthetic manner. rather than having to sit through spotifys boring lyrics tab, (and have to have it take space on your desktop), you can run kopi on your desktop, or lockscreen, allowing you to view the lyrics as they happen in real time. This project was heavily inspired by verci, except they had a pay wall (and after scrolling reels i decided i wanted it) so used claude code to build it myself (and some open source models to bug hunt so i don't burn my usage). 
 
-## How it works
+the site is genuienly just to host downloads and shouldn't really be considered for much
 
-1. kopi asks your player what is playing and how far in it is.
-2. It looks up timed lyrics for that song.
-3. A see-through window draws the words in time. Clicks pass through it.
+# how does it work
+ima be real i used claude for this and im a hardware guy but ill explain it to the best of my abilities. the main thing that it uses is it pulls what you are listening from spotify and apple music reading its data (hence the permission) and then pulls lyrics online (using AMLL community database, NetEase, LRCLIB, in this order as fallbacks). If none exist, it tries NetEase line text. from there its just an application (built on swift and tauri [p much js rust]). from there you have menu bar access (or the windows equivelent) for quick changes, or the full app to fully swap themes. mac also has a lock screen version.
 
-Song titles, artists or player IDs are sent to lyric and music data services. There is no account and no analytics.
+## How to run it
 
-## Technical
+### Mac (macOS 14.2 or later, Apple silicon)
 
-| | Mac | Windows |
-|---|---|---|
-| Needs | macOS 14.2 or later, Apple silicon | Windows 10 or 11 |
-| Built with | Swift, SwiftUI, AppKit | Tauri, Rust, JavaScript canvas |
-| Player | Apple events | Windows media controls |
-| Lyrics | AMLL database, NetEase, LRCLIB | LRCLIB |
-| Extras | Tempo from ReccoBeats and Deezer, beats from the player's audio, Apple Maps | |
+1. Download the `.dmg` from [the latest release](https://github.com/amnotpopichu/kopi/releases/latest), open it and drag kopi into Applications.
+2. Open kopi, and press **Open Anyway** on any mac popups.
+3. go through tutorial :D
 
-- The lock screen uses a private macOS feature, so an update could break it.
-- Neither app is signed by Apple or Microsoft, so you may see a warning the first time.
-- The Windows version has fewer features and has had little testing.
 
-### Build it yourself
-
-Mac (Command Line Tools are enough). This runs the checks and makes `build/Kopi.app`:
+Or install from Terminal
 
 ```bash
-scripts/build.sh
+curl -fsSL https://raw.githubusercontent.com/amnotpopichu/kopi/main/site/install.sh | zsh
 ```
 
-Windows (Node and Rust), from the `windows` folder:
+### Windows 10 or 11 (early test)
 
-```bash
-npm ci
-npm run build
-```
+1. Download the installer from [the Windows release](https://github.com/amnotpopichu/kopi/releases/tag/windows-v0.2.2) and run it. If Windows warns you, choose **More info**, then **Run anyway**,
 
 Licensed under the [Mozilla Public License 2.0](LICENSE).
+
+# Disclaimers
+1. made with ai
+2. hackatime was not properly configured when i first started so i lost a few hours there
