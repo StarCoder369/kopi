@@ -1,8 +1,10 @@
 // Messages: the song as a conversation, with tailed bubbles, typing dots and a card for the song
-// before it starts. Translated from ChatThreadView.swift; the Mac's map cards are not here.
+// before it starts, and map cards for lines about places. Translated from ChatThreadView.swift.
 import { LEAD, visible, lastStarted, clearing } from '../core/timeline.js';
 import { noise, bounce, motion } from '../core/effects.js';
 import { FONT, clamp, quart, withEffect } from './common.js';
+import { journey, travelled } from '../core/places.js';
+import { mapFor, camera, ground, trip, along, themeOf, CREDIT } from '../core/maps.js';
 
 const TYPING = 1.4;
 /** Where scattered messages land, as fractions of the screen, clear of its middle. */
@@ -35,6 +37,33 @@ function fill(c, y, h, sent) {
   paint.addColorStop(0, sent ? '#2a96ff' : '#303036');
   paint.addColorStop(1, sent ? '#0a74f5' : '#232327');
   return paint;
+}
+
+/** The map on top of a card: the location dot hopping along the route toward its pin. */
+function cardMap(c, track, bubble, { x, y, w, high, unit, clock, punch, options }) {
+  const map = mapFor(bubble.place);
+  const trail = journey(track, bubble);
+  const far = travelled(trail, clock, 0.45 - 0.31 * punch);
+  let focus = [0, 0];
+  if (map) {
+    const head = along(map, far), middle = along(map, 0.5);
+    focus = [middle[0] + (head[0] - middle[0]) * 0.45, middle[1] + (head[1] - middle[1]) * 0.45];
+  }
+  c.save();
+  c.shadowColor = 'transparent';
+  c.beginPath();
+  c.rect(x, y, w, high);
+  c.clip();
+  c.translate(x, y);
+  const view = camera({ width: w, height: high, focus, span: 760 - 120 * far, anchor: 0.58 });
+  ground(c, view, map, { width: w, height: high, theme: themeOf(options?.mapColors) });
+  if (map) trip(c, view, map, far, unit * 0.32);
+  c.textAlign = 'right';
+  c.textBaseline = 'alphabetic';
+  c.fillStyle = options?.mapColors === 'light' ? 'rgba(20, 22, 28, .6)' : 'rgba(255, 255, 255, .6)';
+  c.font = `500 ${Math.max(8, unit * 0.36)}px ${FONT}`;
+  c.fillText(CREDIT, w - unit * 0.3, high - unit * 0.3);
+  c.restore();
 }
 
 /** The words sung so far, wrapped into rows. */
@@ -112,9 +141,12 @@ export function messages(c, { track, time, width, height, punch, effects, onDesk
     // Scattered, the newest line is largest; older ones shrink and fade.
     const text = size * (playful ? (age === 0 ? 1.2 + 0.2 * punch : Math.max(0.78, 1.05 - 0.14 * age)) : 1);
     c.font = `600 ${text}px ${FONT}`;
-    const rows = lay(c, sung, Math.min(column * 0.82, text * 12));
-    const w = Math.max(...rows.map(row => row.at(-1).x + row.at(-1).w)) + text * 1.6;
-    const h = rows.length * text * 1.3 + text * 0.8;
+    // A line about a place arrives as a card with a map on it.
+    const mapped = Boolean(bubble.place && options?.showMaps !== false);
+    const cardWidth = Math.min(width * 0.9, text * (playful ? 12 : 15)), mapHigh = mapped ? cardWidth * 0.62 : 0;
+    const rows = lay(c, sung, mapped ? cardWidth - text * 1.6 : Math.min(column * 0.82, text * 12));
+    const w = mapped ? cardWidth : Math.max(...rows.map(row => row.at(-1).x + row.at(-1).w)) + text * 1.6;
+    const h = mapHigh + rows.length * text * 1.3 + text * (mapped ? 1.9 : 0.8);
     const since = clock - bubble.start;
     const arrived = bounce(since + 0.02, punch);
     let x, y;
@@ -142,10 +174,29 @@ export function messages(c, { track, time, width, height, punch, effects, onDesk
     c.shadowBlur = text * 0.8;
     c.shadowOffsetY = text * 0.35;
     const tail = playful || age === 0 || list[n + 1]?.reply !== bubble.reply;
-    c.fillStyle = fill(c, y, h, sent);
-    shape(c, x, y, w, h, text, sent, tail);
-    c.fill();
+    if (mapped) {
+      c.fillStyle = '#262629';
+      c.beginPath();
+      c.roundRect(x, y, w, h, text * 1.1);
+      c.fill();
+    } else {
+      c.fillStyle = fill(c, y, h, sent);
+      shape(c, x, y, w, h, text, sent, tail);
+      c.fill();
+    }
     c.shadowColor = 'transparent';
+    if (mapped) {
+      c.save();
+      c.beginPath();
+      c.roundRect(x, y, w, h, text * 1.1);
+      c.clip();
+      cardMap(c, track, bubble, { x, y, w, high: mapHigh, unit: text, clock, punch, options });
+      c.fillStyle = '#a6a6ad';
+      c.textAlign = 'left';
+      c.font = `500 ${text * 0.7}px ${FONT}`;
+      c.fillText(bubble.place, x + text * 0.8, y + h - text * 0.75, w - text * 1.6);
+      c.restore();
+    }
     // A ring leaves a new bubble on lively songs.
     if (punch > 0.55 && since >= 0 && since < 0.4) {
       const spread = text * (0.1 + since * 1.6);
@@ -162,7 +213,7 @@ export function messages(c, { track, time, width, height, punch, effects, onDesk
         c.save();
         // Each word lifts into place as it is sung.
         c.translate(x + text * 0.8 + item.x + item.w / 2,
-                    y + text * 0.4 + text * 1.3 * (r + 0.5) + (1 - quart(heard / 0.25)) * text * 0.35);
+                    y + mapHigh + text * 0.4 + text * 1.3 * (r + 0.5) + (1 - quart(heard / 0.25)) * text * 0.35);
         c.globalAlpha *= options?.wordByWord === false ? 1 : clamp(heard / 0.12);
         c.fillStyle = '#fff';
         const draw = () => c.fillText(item.word.text, -item.w / 2, 0);

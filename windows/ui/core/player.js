@@ -14,6 +14,8 @@ const RETRY = 10;
 const SAME_LENGTH = 3;
 /** Songs whose lyrics are remembered. */
 const KEPT = 100;
+/** Failed readings in a row, about seven seconds, before the last song is let go. */
+const FAILURES = 10;
 
 export function player(invoke, changed = () => {}, { lookUp = lyricsFor, now = seconds } = {}) {
   const clock = playbackClock();
@@ -23,6 +25,12 @@ export function player(invoke, changed = () => {}, { lookUp = lyricsFor, now = s
   const state = { track: null, lyrics: null, hue: PLAIN_HUE, cover: null, message: '', since: 0,
                   position: () => clock.position(now()), get playing() { return clock.playing; } };
   const say = message => { state.message = message; state.since = now(); changed(); };
+
+  /** A decoded picture is freed at once; left to itself it can stay in memory long after. */
+  function keepCover(picture) {
+    state.cover?.close?.();
+    state.cover = picture;
+  }
 
   /** Windows can be a moment late with a new cover, so it is read twice. */
   function colorFrom(track, key) {
@@ -34,7 +42,11 @@ export function player(invoke, changed = () => {}, { lookUp = lyricsFor, now = s
           if (!bytes.byteLength) return;
           const found = await coverHue(bytes);
           const picture = await createImageBitmap(new Blob([bytes]));
-          if (keyOf(state.track) === key) { state.hue = found ?? PLAIN_HUE; state.cover = picture; changed(); }
+          if (keyOf(state.track) === key) {
+            state.hue = found ?? PLAIN_HUE;
+            keepCover(picture);
+            changed();
+          } else picture.close?.();
         } catch { /* The plain color stays. */ }
       }, wait);
     }
@@ -77,7 +89,7 @@ export function player(invoke, changed = () => {}, { lookUp = lyricsFor, now = s
     if (fresh) {
       state.lyrics = null;
       state.hue = PLAIN_HUE;
-      state.cover = null;
+      keepCover(null);
       colorFrom(next, key);
       say('Looking for lyrics');
       find(next);
@@ -94,9 +106,16 @@ export function player(invoke, changed = () => {}, { lookUp = lyricsFor, now = s
     }
   }
 
+  let failures = 0;
+
   async function poll() {
-    try { follow(await invoke('now_playing')); }
-    catch (error) { say(`Could not read the music player: ${error}`); }
+    try { follow(await invoke('now_playing')); failures = 0; }
+    catch (error) {
+      failures += 1;
+      // One bad reading is ridden out. After many, the old song's words would only be a guess.
+      if (failures === FAILURES) follow(null);
+      say(`Could not read the music player: ${error}`);
+    }
     setTimeout(poll, 700);
   }
 

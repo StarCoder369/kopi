@@ -23,6 +23,18 @@ export function station(index) {
   return { point, yaw: (turned ? 0.24 : 0.07) * Math.sin(count * 1.7), pitch: 0.06 * Math.sin(count * 0.91 + 2) };
 }
 
+/** The camera sets off this long before a phrase is sung. */
+export const AHEAD = 0.3;
+
+/** How long a move takes: unhurried on calm songs, quicker on intense ones. */
+export const travelTime = energy => 1.35 - 0.35 * energy;
+
+/** A long, soft start and a long, soft landing. */
+export function ease(t) {
+  const p = clamp(t);
+  return p * p * p * p * (35 + p * (-84 + p * (70 - 20 * p)));
+}
+
 export function arrivals(starts, lag) {
   let last = -Infinity;
   return starts.map(start => (last = Math.max(start + lag, last + SHORTEST)));
@@ -46,8 +58,7 @@ export function camera(time, list, travel, energy) {
   }
   const index = Math.max(0, low - 1);
   const begin = departure(index), length = Math.max(0.001, list[index] - begin);
-  const p = clamp((time - begin) / length);
-  const eased = p * p * p * (p * (p * 6 - 15) + 10);
+  const eased = ease((time - begin) / length);
   const push = i => Math.min(1.1, Math.max(0, time - list[i]) * 0.4) * (0.4 + 0.6 * energy);
   const to = pose(index, time, energy);
   to.range -= push(index);
@@ -85,8 +96,8 @@ export function flight(c, { track, time, width, height, hue, punch, effects }) {
   const now = lastStarted(track.words, clock);
   if (now < 0) return;
   const { of, times, members } = track.stops;
-  const travel = 0.95 - 0.3 * punch;
-  const list = arrivals(times, travel);
+  const travel = travelTime(punch);
+  const list = arrivals(times, travel - AHEAD);
   const cam = camera(clock, list, travel, punch);
   const half = Math.min(height / 2, width / 3), cx = width / 2, cy = height / 2;
   const current = of[now];
@@ -153,8 +164,8 @@ export function flight(c, { track, time, width, height, hue, punch, effects }) {
     const total = group.reduce((sum, i) => sum + weight(i) * 2.5, 0), fit = Math.min(1, 5.6 / Math.max(0.1, total));
     const above = group.filter(i => i < index).reduce((sum, i) => sum + weight(i) * 2.5, 0);
     const rank = index - group[0];
-    const age = clock - word.start, p = clamp(age / (0.5 - 0.18 * punch));
-    const rest = -(2.3 * (p - 1) ** 3 + 1.3 * (p - 1) ** 2);
+    const age = clock - word.start, p = clamp(age / (0.68 - 0.2 * punch));
+    const rest = -(1.8 * (p - 1) ** 3 + 0.8 * (p - 1) ** 2);
     const entry = (index + stop) % 4, carrier = rank === 0 && stop > 0;
     const slide = carrier ? 0 : entry === 0 ? -3.5 * rest : entry === 2 ? 3.5 * rest : 0;
     const rise = !carrier && entry === 1 ? 2 * rest : 0;
@@ -167,7 +178,7 @@ export function flight(c, { track, time, width, height, hue, punch, effects }) {
     // The first word of a phrase travels ahead of the camera to its new place.
     if (carrier && flown < 1) {
       const how = move(stop), from = station(stop - 1).point, ahead = Math.min(1, flown * 1.12);
-      let progress = ahead * ahead * ahead * (ahead * (ahead * 6 - 15) + 10);
+      let progress = ease(ahead);
       if (how === 'drop') {
         const fall = Math.min(1, ahead / 0.78);
         progress = ahead < 0.78 ? fall * fall * (2 - fall * fall) : 1 - 0.035 * Math.sin((ahead - 0.78) / 0.22 * Math.PI);

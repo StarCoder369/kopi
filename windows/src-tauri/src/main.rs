@@ -17,7 +17,7 @@ use tauri_plugin_opener::OpenerExt as _;
 /// Passed by the sign-in entry, so kopi starts quietly in the tray.
 const HIDDEN: &str = "--hidden";
 
-const STYLES: [(&str, &str); 10] = [
+const STYLES: [(&str, &str); 11] = [
     ("automatic", "Automatic"),
     ("messages", "Messages"),
     ("river", "Lotus river"),
@@ -28,6 +28,7 @@ const STYLES: [(&str, &str); 10] = [
     ("rings", "Ring around"),
     ("lens", "Lens stack"),
     ("wall", "Word wall"),
+    ("walk", "Map walk"),
 ];
 
 /// What a shortcut may ask for. "open" is done here; the overlay does the rest.
@@ -96,6 +97,26 @@ fn set_wallpaper(app: AppHandle, on: bool) -> Result<(), String> {
         (Some(window), false) => window.destroy().map_err(failed),
         _ => Ok(()),
     }
+}
+
+/// Keeps the screen and the computer from sleeping, or lets them again.
+// Not async: Windows ties this to the thread that asks, and the main one lasts as long as kopi.
+#[tauri::command]
+fn keep_awake(on: bool) {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn SetThreadExecutionState(flags: u32) -> u32;
+        }
+        const CONTINUOUS: u32 = 0x8000_0000;
+        const SYSTEM: u32 = 0x1;
+        const DISPLAY: u32 = 0x2;
+        // SAFETY: it takes plain flags and only changes this thread's wish to stay awake.
+        unsafe { SetThreadExecutionState(if on { CONTINUOUS | SYSTEM | DISPLAY } else { CONTINUOUS }) };
+    }
+    #[cfg(not(windows))]
+    let _ = on;
 }
 
 /// Fills the screen with the app window, or puts it back.
@@ -239,12 +260,26 @@ fn is_foreground(window: &WebviewWindow) -> bool {
     window.is_focused().unwrap_or(false)
 }
 
+/// Brings up the app window, making it first if it was closed. A closed window is thrown away, so
+/// its web view takes no memory while kopi sits in the tray.
 fn show_app(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    let app = app.clone();
+    // Its own thread: Windows can freeze if a window is made while an event is being handled.
+    std::thread::spawn(move || {
+        let window = app.get_webview_window("main").or_else(|| {
+            let settings = app.config().app.windows.iter().find(|window| window.label == "main")?;
+            // Two requests at once: the second fails to build and finds the first's window.
+            WebviewWindowBuilder::from_config(&app, settings)
+                .and_then(|builder| builder.build())
+                .ok()
+                .or_else(|| app.get_webview_window("main"))
+        });
+        if let Some(window) = window {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    });
 }
 
 fn main() {
@@ -257,17 +292,18 @@ fn main() {
         .manage(Display::default())
         .invoke_handler(tauri::generate_handler![
             now_playing, cover, control, monitors, set_display, set_shortcuts, autostart, set_autostart,
-            version, open_downloads, step_aside, set_wallpaper, full_screen
+            version, open_downloads, step_aside, set_wallpaper, full_screen,
+            keep_awake
         ])
         .on_window_event(|window, event| {
             if window.label() != "main" {
                 return;
             }
-            // Closing the app window leaves kopi running in the tray.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+            // Closing the app window leaves kopi running in the tray, through the lyrics window.
+            if let WindowEvent::Destroyed = event {
                 let _ = window.app_handle().emit_to("overlay", "browsing", false);
+                // It may have closed while recording a shortcut, with the shortcuts taken off.
+                let _ = window.app_handle().emit_to("overlay", "shortcuts", ());
             }
         })
         .setup(|app| {

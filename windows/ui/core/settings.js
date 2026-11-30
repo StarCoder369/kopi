@@ -3,7 +3,8 @@
 export const DEFAULTS = {
   style: 'automatic', shown: true, hideWhenQuiet: true, display: '', layout: 'playful', textSize: 24, font: 'system',
   matchSong: true, accentHue: 214, wordEffects: true, wordByWord: true, darkStage: true, edgeLight: true,
-  shortcuts: true, checkUpdates: true, keys: {}, coverWallpaper: false,
+  shortcuts: true, checkUpdates: true, keys: {}, coverWallpaper: false, keepAwake: false,
+  showMaps: true, mapColors: 'dark', toured: false,
 };
 
 const KEY = 'kopi.settings';

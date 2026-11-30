@@ -1,6 +1,7 @@
 // Timing shared by the styles. Translated from ChatTimeline.swift and Flight.swift.
 import { LONGEST_HOLD } from './lrc.js';
 import { effectFor, intensity, noise } from './effects.js';
+import { placeMessages } from './places.js';
 
 /** Words appear this long before they are sung. */
 export const LEAD = 0.08;
@@ -58,6 +59,7 @@ export function song(source) {
     run += 1;
     bubbles.push({ id: bubbles.length, start: line.start, text: line.text, words: line.words, reply });
   }
+  placeMessages(bubbles);
   const words = bubbles.flatMap(bubble => bubble.words);
   for (const word of words) word.effect = effectFor(word.text);
   liven(bubbles);

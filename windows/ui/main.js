@@ -33,7 +33,10 @@ if (app) {
     app.event.emit('settings');
   });
   app.core.invoke('set_display', { name: settings.display }).catch(() => {});
-  app.core.invoke('set_shortcuts', { on: settings.shortcuts, keys: Object.entries(keysOf(settings.keys)) }).catch(() => {});
+  const register = () => app.core.invoke('set_shortcuts', {
+    on: settings.shortcuts, keys: Object.entries(keysOf(settings.keys)) }).catch(() => {});
+  await app.event.listen('shortcuts', () => { settings = read(); register(); });
+  register();
   music.poll();
 } else {
   // Preview in a browser: practice lines on a loop.
@@ -77,6 +80,16 @@ let showing = false;
 /** Whether the cover window is open. */
 let wallpaper = false;
 
+/** Whether the screen is being kept on. */
+let awake = false;
+
+function stayAwake(state) {
+  const wanted = Boolean(settings.keepAwake && state.playing);
+  if (wanted === awake || !app) return;
+  awake = wanted;
+  app.core.invoke('keep_awake', { on: wanted }).catch(error => { console.error(error); awake = !wanted; });
+}
+
 /** The cover sits behind everything while it is wanted and music plays. */
 function showWallpaper(state) {
   const wanted = Boolean(settings.coverWallpaper && state.playing && state.cover);
@@ -89,6 +102,7 @@ function showWallpaper(state) {
 function draw() {
   const { state } = music;
   showWallpaper(state);
+  stayAwake(state);
   // A status message goes away after a few seconds, so nothing sits on the desktop.
   const message = settings.shown && !browsing && music.sinceMessage() < 6 ? state.message : '';
   if (status.textContent !== message) status.textContent = message;
@@ -108,7 +122,11 @@ function draw() {
     leftAt = 0;
   } else if (drawn) {
     leftAt ||= performance.now();
-    if (browsing || performance.now() - leftAt > LEAVING) { prepare(canvas); drawn = false; }
+    if (browsing || performance.now() - leftAt > LEAVING) {
+      // No size, so a full screen of picture is not held while nothing shows; prepare restores it.
+      canvas.width = canvas.height = 0;
+      drawn = false;
+    }
   }
 }
 frame();

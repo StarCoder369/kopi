@@ -11,6 +11,7 @@ import { icon } from './icons.js';
 import { prepare, drawStage, chosenStyle } from './stage.js';
 import { DEMO_TRACK, DEMO_LRC } from './demo.js';
 import { ACTIONS, keysOf, fromEvent, assign, describe } from './core/keys.js';
+import { STEPS, playerLine } from './core/tour.js';
 
 const app = window.__TAURI__;
 const $ = id => document.getElementById(id);
@@ -46,15 +47,20 @@ function frame(now = performance.now()) {
 
 function draw() {
   const { context, width, height } = prepare($('stage'));
-  const live = music?.state.lyrics ? music.state : null;
+  const touring = step === null ? null : STEPS[step];
+  // The tour performs the practice song, in the style that goes with each step.
+  const live = !touring && music?.state.lyrics ? music.state : null;
   const lyrics = live?.lyrics ?? demo;
   const elapsed = (performance.now() - started) / 1000;
   const time = live ? live.position() + offsetFor(keyOf(live.track)) : elapsed % DEMO_TRACK.duration;
-  const style = chosenStyle(settings, lyrics);
-  backdrop(context, { width, height, colors: style.colors, cover: music?.state.cover,
+  const shown = touring ? { ...settings, style: touring.style } : settings;
+  const style = chosenStyle(shown, lyrics);
+  backdrop(context, { width, height, colors: style.colors, cover: touring ? null : music?.state.cover,
                       time: reduced.matches ? 0 : elapsed });
-  drawStage(context, { lyrics, time, width, height, hue: live?.hue ?? 214, settings, onDesktop: false,
-                       clear: full ? [0, 0] : [64, 150], card: live ? { track: live.track, cover: live.cover } : null });
+  // The words keep above the tour's own, or between the controls.
+  const clear = touring ? [0, Math.min($('tour').offsetHeight, height * 0.6)] : full ? [0, 0] : [64, 150];
+  drawStage(context, { lyrics, time, width, height, hue: live?.hue ?? 214, settings: shown, onDesktop: false,
+                       clear, card: live ? { track: live.track, cover: live.cover } : null });
 }
 
 // MARK: - Full screen
@@ -80,6 +86,52 @@ function stir() {
 $('full').addEventListener('click', () => setFull(true));
 $('leave').addEventListener('click', () => setFull(false));
 addEventListener('mousemove', stir);
+
+// MARK: - Tour
+
+/** The tour's step, or null when it is not showing. */
+let step = null;
+
+function showStep(next) {
+  step = next;
+  $('tour').hidden = step === null;
+  document.body.classList.toggle('touring', step !== null);
+  if (step === null) return;
+  const { title, text, picture, player: listening } = STEPS[step];
+  $('tour-title').textContent = title;
+  $('tour-text').textContent = text;
+  $('tour-picture').hidden = !picture;
+  $('tour-state').hidden = !listening;
+  $('tour-state').textContent = playerLine(music?.state);
+  $('tour-dots').replaceChildren(...STEPS.map((_, i) => el('i', '', i === step ? 'on' : '')));
+  $('tour-dots').setAttribute('aria-label', `Step ${step + 1} of ${STEPS.length}`);
+  const last = step === STEPS.length - 1;
+  $('tour-back').hidden = step === 0;
+  $('tour-next').textContent = last ? 'Start using kopi' : 'Continue';
+  // Kept in place on the last step, so nothing above it moves.
+  $('tour-skip').style.visibility = last ? 'hidden' : 'visible';
+  // Starts the words' entrance again.
+  const words = $('tour-words');
+  words.style.animation = 'none';
+  void words.offsetWidth;
+  words.style.animation = '';
+  $('tour-next').focus({ preventScroll: true });
+}
+
+function startTour() {
+  showPanel(null);
+  if (full) setFull(false);
+  showStep(0);
+}
+
+function endTour() {
+  showStep(null);
+  save({ toured: true });
+}
+
+$('tour-next').addEventListener('click', () => (step === STEPS.length - 1 ? endTour() : showStep(step + 1)));
+$('tour-back').addEventListener('click', () => showStep(step - 1));
+$('tour-skip').addEventListener('click', endTour);
 
 // MARK: - Dock and player
 
@@ -131,6 +183,7 @@ function showSong() {
     } else $('cover').replaceChildren(icon('note'));
   }
   showAside();
+  $('tour-state').textContent = playerLine(state);
   if (open === 'song') showPanel('song');
 }
 
@@ -221,6 +274,8 @@ function lookPanel() {
     choices('Typeface', Object.entries(FONTS).map(([id, [name]]) => [id, name]), settings.font, set('font')),
     toggle('Give each song its cover color', settings.matchSong, value => { save({ matchSong: value }); drawColor(); }),
     color,
+    choices('Map colors', [['dark', 'Dark'], ['light', 'Light']], settings.mapColors, set('mapColors')),
+    toggle('Map cards in Messages', settings.showMaps, set('showMaps')),
     toggle('Words appear as they are sung', settings.wordByWord, set('wordByWord')),
     toggle('Word effects', settings.wordEffects, set('wordEffects')),
     toggle('Darken the screen behind type styles', settings.darkStage, set('darkStage')),
@@ -320,8 +375,10 @@ function settingsPanel() {
   const updates = el('div', '', 'stack');
   updates.append(check, status, get);
   return [
+    action('Show the tour again', startTour),
     toggle('Show lyrics on the desktop', settings.shown, set('shown')),
     toggle('Hide lyrics when music is paused', settings.hideWhenQuiet, set('hideWhenQuiet')),
+    toggle('Keep screen on while music plays', settings.keepAwake, set('keepAwake')),
     displays,
     startup,
     toggle('Keyboard shortcuts', settings.shortcuts, value => {
@@ -345,7 +402,13 @@ function songPanel() {
     app?.event.emit('settings');
   });
   return [el('strong', track.title), el('span', track.artist, 'note'), timing,
-          action('Reset timing', () => { setOffset(key, 0); app?.event.emit('settings'); showPanel('song'); }),
+          action('Reset timing', () => {
+            setOffset(key, 0);
+            app?.event.emit('settings');
+            // Forgetting which song is shown makes the panel draw again, with the slider back at zero.
+            shownSong = '';
+            showPanel('song');
+          }),
           el('span', 'Move words earlier if they trail the singing.', 'note')];
 }
 
@@ -373,9 +436,17 @@ $('close').addEventListener('click', () => showPanel(null));
 
 // A button clicked with the mouse lets go of the keyboard, so Space and the arrows keep working.
 // One reached with the keyboard keeps it.
-addEventListener('click', event => { if (event.detail > 0) event.target.closest('button')?.blur(); });
+addEventListener('click', event => {
+  if (event.detail > 0 && step === null) event.target.closest('button')?.blur();
+});
 
 addEventListener('keydown', event => {
+  // During the tour only its own keys work: Enter continues and Escape skips.
+  if (step !== null) {
+    if (event.key === 'Escape') endTour();
+    else if (event.key === 'Enter' && !event.target.closest('button')) $('tour-next').click();
+    return;
+  }
   if (event.key === 'F11') { event.preventDefault(); setFull(!full); }
   else if (event.key === 'Escape') { if (full) setFull(false); else showPanel(null); }
   else if (event.target.closest('button, input')) return;
@@ -400,4 +471,5 @@ loadFonts();
 showChoice();
 showSong();
 music?.poll();
+if (!settings.toured) startTour();
 frame();

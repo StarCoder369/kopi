@@ -11,6 +11,12 @@ import { read, write, offsetFor, setOffset } from '../ui/core/settings.js';
 import { newestAfter } from '../ui/core/updates.js';
 import { keysOf, fromEvent, assign, describe } from '../ui/core/keys.js';
 import { STYLES } from '../ui/styles/index.js';
+import { readFileSync } from 'node:fs';
+import { named, about, journey, travelled } from '../ui/core/places.js';
+import { progress } from '../ui/styles/walk.js';
+import { ready } from '../ui/core/maps.js';
+import { MAP_FILES } from '../ui/core/place-list.js';
+import { STEPS, playerLine } from '../ui/core/tour.js';
 
 const held = parse('[00:10.00]stay with me\n[00:15.00]next', 20)[0].words;
 
@@ -182,6 +188,35 @@ test('lyrics are asked for again after the service could not be reached', async 
   assert.ok(music.state.lyrics);
 });
 
+test('the last song is let go only after many failed readings', async () => {
+  const realTimeout = globalThis.setTimeout;
+  let failing = false;
+  const music = player(async name => {
+    if (failing) throw new Error('gone');
+    return name === 'now_playing' ? playing('Kites') : new ArrayBuffer(0);
+  }, () => {}, { lookUp: async () => found });
+  // The next reading and the cover are asked for by hand or not at all.
+  globalThis.setTimeout = () => 0;
+  try {
+    await music.poll();
+    await Promise.resolve();
+    failing = true;
+    for (let i = 0; i < 9; i += 1) await music.poll();
+    assert.ok(music.state.track && music.state.lyrics);
+    await music.poll();
+    assert.equal(music.state.track, null);
+    assert.equal(music.state.lyrics, null);
+    assert.equal(music.state.playing, false);
+    assert.match(music.state.message, /Could not read the music player/);
+    failing = false;
+    await music.poll();
+    await Promise.resolve();
+    assert.equal(music.state.track.title, 'Kites');
+  } finally {
+    globalThis.setTimeout = realTimeout;
+  }
+});
+
 test('a corrected song length is looked up again', async () => {
   const lengths = [];
   const music = player(quietCover, () => {}, { lookUp: async track => {
@@ -231,4 +266,57 @@ test('shortcuts are recorded, moved between actions and named', () => {
   assert.equal(keysOf(null).toggle, 'ctrl+alt+KeyL');
   assert.equal(describe('ctrl+alt+KeyL'), 'Ctrl Alt L');
   assert.equal(describe(''), 'None');
+});
+
+test('places are named and themed, and cards are spaced out', () => {
+  assert.equal(named('we fly to new york tonight'), 'New York');
+  assert.equal(named('a newyorker'), null);
+  assert.equal(about('we drive the practice road'), 'Lombard Street, San Francisco');
+  assert.equal(about('oh yeah road'), null);
+  const sung = song(parse('[00:01.00]we drive the practice road\n[00:05.00]we walk the crowded station\n'
+    + '[00:40.00]the ocean waves keep rolling', 60));
+  assert.deepEqual(sung.bubbles.map(b => b.place ?? null),
+    ['Lombard Street, San Francisco', null, 'South Beach, Miami']);
+  const trail = journey(sung, sung.bubbles[0]);
+  assert.equal(travelled(trail, 0, 0.3), 0);
+  assert.equal(travelled(trail, 20, 0.3), 1);
+});
+
+test('the walk never leaps and ends where it should', () => {
+  const sung = song(parse(Array.from({ length: 14 }, (_, i) => `[00:${String(1 + i * (i % 3 ? 1 : 2)).padStart(2, '0')}.00]paper kites rise`).join('\n'), 60));
+  let before = 0;
+  for (let time = 0; time < sung.bubbles[11].start; time += 1 / 30) {
+    const now = progress(sung.bubbles, time, 0);
+    assert.ok(now >= 0 && now <= 1 && Math.abs(now - before) < 0.05, `${time} ${before} ${now}`);
+    before = now;
+  }
+});
+
+test('every built-in map is there and draws', () => {
+  for (const [name, file] of Object.entries(MAP_FILES)) {
+    const path = new URL(`../ui/maps/${file}.json`, import.meta.url);
+    const map = ready(JSON.parse(readFileSync(path, 'utf8')));
+    assert.ok(map.route.length > 1 && map.roads.length > 10, name);
+  }
+});
+
+test('the tour shows real styles and says what the player is doing', () => {
+  assert.equal(STEPS.length, 5);
+  for (const step of STEPS) assert.ok(STYLES.some(style => style.id === step.style), step.style);
+  assert.equal(read({ getItem: () => null }).toured, false);
+  assert.equal(playerLine(undefined), 'Waiting for a song');
+  assert.equal(playerLine({ track: {} }), 'Song found');
+  assert.equal(playerLine({ track: {}, lyrics: {} }), 'Playing: lyrics found');
+});
+
+test('a cover picture is freed when the song changes', () => {
+  const asked = player(() => Promise.resolve(null), () => {}, { lookUp: () => new Promise(() => {}), now: () => 0 });
+  const track = { title: 'practice one', artist: 'nobody', duration: 60, position: 0, playing: false };
+  asked.follow(track);
+  let closed = 0;
+  asked.state.cover = { close: () => { closed += 1; } };
+  const timer = globalThis.setTimeout;
+  globalThis.setTimeout = () => 0;
+  try { asked.follow({ ...track, title: 'practice two' }); } finally { globalThis.setTimeout = timer; }
+  assert.equal(closed, 1);
 });

@@ -14,10 +14,14 @@ async function follow() {
     const track = await app.core.invoke('now_playing');
     // Windows can be a moment late with a new cover, so it is read until one arrives.
     if (track && (track.title !== title || !cover)) {
-      if (track.title !== title) cover = null;
+      if (track.title !== title) { cover?.close(); cover = null; }
       title = track.title;
       const bytes = await app.core.invoke('cover', { title });
-      if (bytes.byteLength) cover = await createImageBitmap(new Blob([bytes]));
+      if (bytes.byteLength) {
+        const picture = await createImageBitmap(new Blob([bytes]));
+        cover?.close();
+        cover = picture;
+      }
     }
   } catch { /* The last picture stays. */ }
   setTimeout(follow, 2000);

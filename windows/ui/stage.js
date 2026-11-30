@@ -28,7 +28,7 @@ export function chosenStyle(settings, lyrics) {
 }
 
 /** Styles that are a whole picture, and so fill the app window behind its controls. */
-const FILLS = new Set(['river', 'cut']);
+const FILLS = new Set(['river', 'cut', 'walk']);
 
 export function drawStage(context, { lyrics, time, width, height, hue, settings, onDesktop, clear = [0, 0], card }) {
   const style = chosenStyle(settings, lyrics);

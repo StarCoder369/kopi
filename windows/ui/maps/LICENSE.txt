@@ -1,0 +1,4 @@
+The map files in this folder hold streets, parks and water from OpenStreetMap,
+(c) OpenStreetMap contributors, made available under the Open Database License (ODbL):
+https://opendatacommons.org/licenses/odbl/  and  https://www.openstreetmap.org/copyright
+They were made with scripts/maps.py.

@@ -24,6 +24,7 @@
       },
       {
         "label": "main",
+        "create": false,
         "title": "kopi",
         "url": "app.html",
         "visible": false,
@@ -36,7 +37,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost https://lrclib.net https://api.github.com"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://lrclib.net https://api.github.com"
     }
   },
   "bundle": {

@@ -9,6 +9,7 @@ const PATHS = {
   rings: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.200"/>',
   lens: '<path d="M8 6h8M5 12h14M8 18h8"/><path d="M3 4c-1.500 5-1.500 11 0 16M21 4c1.500 5 1.500 11 0 16"/>',
   wall: '<path d="M3 5h8v5H3zM13 5h8v5h-8zM3 14h5v5H3zM10 14h11v5H10z"/>',
+  walk: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>',
   automatic: '<path d="M4 20L15 9M17 3v3M17 12v3M11 9h3M20 9h2M13.500 5.500l1 1M20.500 12.500l-1-1M20.500 5.500l-1 1"/>',
   previous: '<path fill="currentColor" d="M11 12l9-6v12zM3 12l9-6v12z"/>',
   next: '<path fill="currentColor" d="M13 12L4 6v12zM21 12l-9-6v12z"/>',

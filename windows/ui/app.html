@@ -37,5 +37,16 @@
     <button type="button" id="shown" aria-pressed="true" aria-label="Lyrics on the desktop" title="Lyrics on the desktop"></button>
   </div>
 </div>
+<section id="tour" hidden role="dialog" aria-modal="true" aria-labelledby="tour-title">
+  <div id="tour-picture" aria-hidden="true">
+    <span class="lyric one">your lyrics</span><span class="lyric two">appear here</span>
+    <div class="window"><i></i><i></i><i></i><b>this window</b></div>
+  </div>
+  <div id="tour-words" aria-live="polite"><h1 id="tour-title"></h1><p id="tour-text"></p></div>
+  <p id="tour-state"></p>
+  <div id="tour-dots" role="img"></div>
+  <div class="tour-buttons"><button type="button" id="tour-back">Back</button><button type="button" id="tour-next" class="strong"></button></div>
+  <button type="button" id="tour-skip">Skip the tour</button>
+</section>
 <script type="module" src="app.js"></script>
 </html>

@@ -65,3 +65,39 @@ button.key { min-width: 120px; border: 1px solid var(--line); font: 12px "Cascad
 
 @media (max-height: 640px) { #panel { bottom: 128px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* The first-run tour: its words along the bottom, the step's style playing above. */
+body.touring .top, body.touring .bottom, body.touring #panel, body.touring #leave { display: none; }
+#tour { position: fixed; left: 0; right: 0; bottom: 0; display: grid; justify-items: center; gap: 14px;
+  padding: 48px 32px 20px; text-align: center;
+  background: linear-gradient(transparent, rgba(0, 0, 0, .75) 28%, #000 70%); }
+#tour[hidden], #tour [hidden] { display: none; }
+#tour h1 { font-size: clamp(26px, 6vh, 40px); line-height: 1.15; }
+#tour-words { display: grid; gap: 8px; animation: rise .32s var(--out); }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+#tour-text { max-width: 520px; font-size: 15px; color: rgba(255, 255, 255, .78); }
+#tour-state { font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, .8); }
+#tour-dots { display: flex; gap: 7px; }
+#tour-dots i { width: 7px; height: 7px; border-radius: 9px; background: rgba(255, 255, 255, .3); }
+#tour-dots i.on { width: 22px; background: #fff; }
+.tour-buttons { display: flex; gap: 10px; }
+.tour-buttons button { height: 38px; padding: 0 22px; }
+.tour-buttons button:not(.strong) { border: 1px solid var(--line); }
+#tour-skip { font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, .65); }
+/* Two windows trading places: this one slides away and the lyrics show behind it. */
+#tour-picture { position: relative; width: 330px; height: clamp(84px, 16vh, 120px); border-radius: 12px; background: #1a2447; }
+#tour-picture .lyric { position: absolute; right: 16px; padding: 4px 11px; border-radius: 99px; background: #0a7cff;
+  font-size: 12px; font-weight: 600; animation: appear 4s ease-in-out infinite; }
+#tour-picture .one { top: calc(50% - 28px); }
+#tour-picture .two { top: calc(50% + 3px); }
+#tour-picture .window { position: absolute; inset: 14% 70px; display: grid; place-items: center; border-radius: 9px;
+  background: #333; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); font-size: 11px; animation: aside 4s ease-in-out infinite; }
+#tour-picture .window i { position: absolute; top: 8px; left: 8px; width: 6px; height: 6px; border-radius: 50%; background: #ff5f57; }
+#tour-picture .window i:nth-child(2) { left: 18px; background: #febc2e; }
+#tour-picture .window i:nth-child(3) { left: 28px; background: #28c840; }
+@keyframes aside { 0%, 30%, 97%, 100% { transform: none; opacity: 1; } 45%, 82% { transform: translate(-100px, 26px) scale(.6); opacity: .45; } }
+@keyframes appear { 0%, 30%, 97%, 100% { opacity: 0; } 45%, 82% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  #tour-words, #tour-picture .lyric, #tour-picture .window { animation: none; }
+  #tour-picture .window { transform: translate(-100px, 26px) scale(.6); opacity: .45; }
+}
