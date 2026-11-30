@@ -75,16 +75,26 @@ export function noise(n) {
   return x - Math.floor(x);
 }
 
-/** 0 calm to 1 intense, from how fast the words come. Windows gives no tempo or energy. */
-export function intensity(lines) {
+const ramp = (value, low, high) => Math.max(0, Math.min(1, (value - low) / (high - low)));
+
+/** 0 calm to 1 intense, from how fast the words come and, when known, the tempo. As Intensity.swift,
+ *  without the measured energy Windows has no source for. */
+export function intensity(lines, tempo = null) {
   let words = 0, seconds = 0;
   for (let i = 0; i + 1 < lines.length; i += 1) {
     if (!lines[i].words.length) continue;
     words += lines[i].words.length;
     seconds += Math.min(6, Math.max(0, lines[i + 1].start - lines[i].start));
   }
-  return seconds > 5 ? Math.max(0, Math.min(1, (words / seconds - 1.5) / 2)) : 0.35;
+  const pace = seconds > 5 ? ramp(words / seconds, 1.5, 3.5) : null;
+  // Slow songs are often reported at double speed.
+  const real = tempo > 140 && (seconds > 5 ? words / seconds : 0.5) < 0.5 ? tempo / 2 : tempo;
+  const speed = real ? ramp(real, 80, 140) : null;
+  if (pace === null) return speed ?? 0.35;
+  return speed === null ? pace : (pace + speed) / 2;
 }
+
+export const intensityName = value => (value < 0.34 ? 'calm' : value < 0.67 ? 'medium' : 'intense');
 
 const SKY = new Set('star stars sky moon night space galaxy satellite universe heaven dream dreams'.split(' '));
 

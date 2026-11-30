@@ -111,3 +111,27 @@ body.touring .top, body.touring .bottom, body.touring #panel, body.touring #leav
 .player[data-state="following"] i { border-color: #34c759; background: #34c759; }
 .player[data-state="missing"] { color: var(--soft); }
 .listed { overflow-wrap: anywhere; user-select: text; }
+
+/* Timing the words by tapping. */
+body.timing .top, body.timing .bottom, body.timing #panel { display: none; }
+#tapping { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 14px;
+  padding: 22px 28px; text-align: center; background: rgba(8, 8, 12, .93); }
+#tapping[hidden], #tapping [hidden] { display: none; }
+#tapping header { display: grid; justify-items: center; gap: 8px; }
+#tapping h1 { font-size: 26px; }
+#tap-paused { color: #ffd60a; }
+#tap-lines { align-self: center; display: grid; gap: 12px; max-width: 660px; overflow: hidden; }
+#tap-lines .other { font-size: 17px; color: rgba(255, 255, 255, .42); }
+#tap-lines .current { font-size: clamp(22px, 5vh, 30px); font-weight: 700; }
+#tap-lines .current span { color: rgba(255, 255, 255, .5); border-radius: 8px; }
+#tap-lines .current span.done { color: #fff; }
+#tap-lines .current span.now { background: #fff; color: #000; padding: 0 5px; }
+#tapping footer { display: grid; justify-items: center; gap: 12px; }
+#tap-now { width: 300px; height: 52px; border-radius: 99px; font-size: 18px; }
+.tap-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; }
+.tap-row button:not(.strong) { border: 1px solid var(--line); }
+input[type="color"] { width: 44px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.dock button { position: relative; }
+.dock button.pinned::after { content: ""; position: absolute; top: 4px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.player canvas { width: 20px; height: 20px; }
+.player[data-state="missing"] canvas { filter: grayscale(1); opacity: .5; }

@@ -4,6 +4,7 @@ import { atmosphere } from './backdrop.js';
 import { automaticStyle } from './core/effects.js';
 import { styleWith } from './styles/index.js';
 import { still } from './styles/still.js';
+import { pulse } from './core/features.js';
 import { clamp, useFont, hsl } from './styles/common.js';
 
 const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -30,7 +31,8 @@ export function chosenStyle(settings, lyrics) {
 /** Styles that are a whole picture, and so fill the app window behind its controls. */
 const FILLS = new Set(['river', 'cut', 'walk']);
 
-export function drawStage(context, { lyrics, time, width, height, hue, settings, onDesktop, clear = [0, 0], card }) {
+export function drawStage(context, { lyrics, time, width, height, hue, settings, onDesktop, clear = [0, 0], card,
+                                     heard = null, tempo = null }) {
   const style = chosenStyle(settings, lyrics);
   const here = presence(lyrics, time + LEAD);
   // Messages clears itself in pauses, and has a song card and typing dots to show before a line.
@@ -51,9 +53,10 @@ export function drawStage(context, { lyrics, time, width, height, hue, settings,
   // In the app window, words keep clear of the controls above and below.
   const [above, below] = FILLS.has(style.id) && !reduced?.matches ? [0, 0] : clear;
   context.translate(0, above);
-  // Windows gives kopi no sound to listen to, so each word's arrival is the beat.
+  // A heard beat comes first, then the song's tempo; failing both, each word's arrival is the beat.
   const word = lyrics.words[lastStarted(lyrics.words, time + LEAD)];
-  const beat = word && !reduced?.matches ? Math.exp(-7 * Math.max(0, time + LEAD - word.start)) : 0;
+  const arrival = word ? Math.exp(-7 * Math.max(0, time + LEAD - word.start)) : 0;
+  const beat = reduced?.matches ? 0 : heard !== null || tempo ? (heard ?? pulse(time, tempo)) * singing(lyrics, time) : arrival;
   const tall = height - above - below;
   if (style.dark && !reduced?.matches) {
     atmosphere(context, { time, width, height: tall, hue: color, beat, punch });
@@ -63,7 +66,7 @@ export function drawStage(context, { lyrics, time, width, height, hue, settings,
     context.translate(-width / 2, -tall / 2);
   }
   draw(context, { track: lyrics, time, width, height: tall, hue: color, punch, beat, onDesktop, card,
-                  effects: settings.wordEffects && !reduced?.matches, options: settings });
+                  effects: settings.wordEffects && !reduced?.matches, options: { ...settings, beat } });
   context.restore();
   if (onDesktop && settings.edgeLight && here > 0) {
     // The edge light leaves through a pause even when the style stays.

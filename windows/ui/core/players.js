@@ -32,3 +32,14 @@ export function report(version, seen, problem) {
     + (one.problem ? ` | ${one.problem}` : ''));
   return [`kopi for Windows ${version}`, advice(seen, problem), ...lines].join('\n');
 }
+
+/** The picture in a reply to `player_icon`: raw pixels or a picture file. Null when there is none. */
+export async function playerPicture(reply) {
+  if (!reply?.byteLength) return null;
+  const bytes = new Uint8Array(reply);
+  if (String.fromCharCode(...bytes.slice(0, 4)) !== 'RGBA') return createImageBitmap(new Blob([bytes]));
+  const sizes = new DataView(bytes.buffer, bytes.byteOffset + 4, 8);
+  const width = sizes.getUint32(0, true), height = sizes.getUint32(4, true);
+  if (bytes.length !== 12 + width * height * 4) return null;
+  return createImageBitmap(new ImageData(new Uint8ClampedArray(bytes.slice(12)), width, height));
+}

@@ -1,39 +1,44 @@
 // The app window: a full-size preview of the chosen style, the style dock, the player and settings.
 import { player, keyOf } from './core/player.js';
-import { read, write, offsetFor, setOffset } from './core/settings.js';
-import { parse } from './core/lrc.js';
-import { song } from './core/timeline.js';
-import { newestAfter } from './core/updates.js';
+import { read, write, offsetFor, setOffset, tapped, movement } from './core/settings.js';
+import { findUpdate } from './core/updates.js';
 import { STYLES, AUTOMATIC } from './styles/index.js';
 import { FONTS, loadFonts } from './styles/common.js';
 import { backdrop } from './backdrop.js';
 import { icon } from './icons.js';
 import { prepare, drawStage, chosenStyle } from './stage.js';
-import { DEMO_TRACK, DEMO_LRC } from './demo.js';
+import { practice } from './core/practice.js';
+import { beats } from './core/beats.js';
+import { intensityName } from './core/effects.js';
+import { tapView } from './tapview.js';
 import { ACTIONS, keysOf, fromEvent, assign, describe } from './core/keys.js';
 import { STEPS, playerLine } from './core/tour.js';
-import { PLAYERS, SAYS, stateOf, advice, report } from './core/players.js';
+import { PLAYERS, SAYS, stateOf, advice, report, playerPicture } from './core/players.js';
 
 const app = window.__TAURI__;
 const $ = id => document.getElementById(id);
 const invoke = (name, args) => (app ? app.core.invoke(name, args) : Promise.resolve(null));
 let settings = read();
-const demo = song(parse(DEMO_LRC, DEMO_TRACK.duration));
+const demo = practice();
+const beat = beats();
 const music = app ? player(invoke, showSong) : null;
 const started = performance.now();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const all = [...STYLES, AUTOMATIC];
+const timing = music ? tapView({ music, control: action => control(action), saved: () => retime(true) }) : null;
 
 function save(changes) {
   settings = write(changes);
   app?.event.emit('settings');
   showChoice();
+  // The Look panel's pin switch belongs to the style now chosen.
+  if ('style' in changes && open === 'look') showPanel('look', true);
 }
 
 // MARK: - Stage
 
-/** Milliseconds between preview pictures: 30 a second in front, 5 behind another window. */
-const pause = () => (document.hasFocus() ? 1000 / 30 : 200);
+/** Milliseconds between preview pictures: 30 a second in front (20 saving power), 5 behind another window. */
+const pause = () => (document.hasFocus() ? 1000 / (settings.savePower ? 20 : 30) : 200);
 
 /** Draws the next picture on the first screen refresh after the pause has nearly passed. */
 function paced(since) {
@@ -50,10 +55,10 @@ function draw() {
   const { context, width, height } = prepare($('stage'));
   const touring = step === null ? null : STEPS[step];
   // The tour performs the practice song, in the style that goes with each step.
-  const live = !touring && music?.state.lyrics ? music.state : null;
-  const lyrics = live?.lyrics ?? demo;
+  const live = !touring && !settings.practice && music?.state.lyrics ? music.state : null;
+  const lyrics = live?.lyrics ?? demo.lyrics;
   const elapsed = (performance.now() - started) / 1000;
-  const time = live ? live.position() + offsetFor(keyOf(live.track)) : elapsed % DEMO_TRACK.duration;
+  const time = live ? live.position() + offsetFor(keyOf(live.track)) : demo.position();
   const shown = touring ? { ...settings, style: touring.style } : settings;
   const style = chosenStyle(shown, lyrics);
   backdrop(context, { width, height, colors: style.colors, cover: touring ? null : music?.state.cover,
@@ -61,7 +66,8 @@ function draw() {
   // The words keep above the tour's own, or between the controls.
   const clear = touring ? [0, Math.min($('tour').offsetHeight, height * 0.6)] : full ? [0, 0] : [64, 150];
   drawStage(context, { lyrics, time, width, height, hue: live?.hue ?? 214, settings: shown, onDesktop: false,
-                       clear, card: live ? { track: live.track, cover: live.cover } : null });
+                       clear, card: live ? { track: live.track, cover: live.cover } : null,
+                       heard: live && settings.listen ? beat.heard() : null, tempo: live?.tempo ?? null });
 }
 
 // MARK: - Full screen
@@ -144,12 +150,32 @@ for (const style of all) {
   button.setAttribute('aria-label', style.name);
   button.append(icon(style.id));
   button.addEventListener('click', () => save({ style: style.id }));
+  button.addEventListener('contextmenu', event => { event.preventDefault(); pin(style.id, !pins().includes(style.id)); });
   $('dock').append(button);
 }
 for (const name of ['previous', 'next']) document.querySelector(`[data-control=${name}]`).append(icon(name));
 $('shown').append(icon('power'));
 
+const pins = () => settings.pinned.split('|').filter(Boolean);
+
+function pin(id, on) {
+  const rest = pins().filter(other => other !== id);
+  save({ pinned: (on ? [...rest, id] : rest).join('|') });
+}
+
+/** Pinned styles come first, in the order they were pinned. */
+function orderDock() {
+  const first = pins();
+  const place = id => (first.includes(id) ? first.indexOf(id) : first.length + all.findIndex(style => style.id === id));
+  const buttons = [...$('dock').children].sort((a, b) => place(a.dataset.style) - place(b.dataset.style));
+  buttons.forEach((button, i) => {
+    button.classList.toggle('pinned', first.includes(button.dataset.style));
+    if ($('dock').children[i] !== button) $('dock').insertBefore(button, $('dock').children[i]);
+  });
+}
+
 function showChoice() {
+  orderDock();
   const style = all.find(item => item.id === settings.style) ?? AUTOMATIC;
   $('style-name').textContent = style.name;
   $('style-blurb').textContent = style.blurb;
@@ -218,7 +244,27 @@ function showPlayers() {
     button.dataset.state = state;
     button.title = `${player}: ${SAYS[state]}. Click for details.`;
     button.setAttribute('aria-label', `${player}, ${SAYS[state]}`);
+    showIcon(button);
   }
+}
+
+/** Players whose icon has been shown, or is being asked for. */
+const icons = new Set();
+
+/** Puts the player's own icon, as installed on this PC, beside its name. Nothing is bundled with kopi. */
+async function showIcon(button) {
+  const { player } = button.dataset;
+  if (icons.has(player) || button.dataset.state === 'missing') return;
+  icons.add(player);
+  try {
+    const picture = await playerPicture(await invoke('player_icon', { player }));
+    // Asked again later if there was nothing yet.
+    if (!picture) return icons.delete(player);
+    const canvas = Object.assign(document.createElement('canvas'), { width: 40, height: 40, ariaHidden: 'true' });
+    canvas.getContext('2d').drawImage(picture, 0, 0, 40, 40);
+    picture.close();
+    button.prepend(canvas);
+  } catch { icons.delete(player); }
 }
 
 /** Looks again every few seconds; the open Players panel follows. */
@@ -323,6 +369,14 @@ function action(label, run, strong) {
 
 const set = name => value => save({ [name]: value });
 
+/** A color the user may choose; empty means the standard one. */
+function colorRow(label, name, standard) {
+  const input = Object.assign(el('input'), { type: 'color', value: settings[name] || standard });
+  input.setAttribute('aria-label', label);
+  input.addEventListener('input', () => save({ [name]: input.value }));
+  return row(label, input);
+}
+
 function lookPanel() {
   const color = el('div', '', 'stack');
   const drawColor = () => color.replaceChildren(...(settings.matchSong ? [] : [slider('Accent color', [0, 359, 1],
@@ -335,6 +389,9 @@ function lookPanel() {
     choices('Typeface', Object.entries(FONTS).map(([id, [name]]) => [id, name]), settings.font, set('font')),
     toggle('Give each song its cover color', settings.matchSong, value => { save({ matchSong: value }); drawColor(); }),
     color,
+    colorRow('Sent bubble', 'sentColor', '#1482ff'),
+    colorRow('Received bubble', 'receivedColor', '#262629'),
+    action('Standard bubble colors', () => { save({ sentColor: '', receivedColor: '' }); showPanel('look'); }),
     choices('Map colors', [['dark', 'Dark'], ['light', 'Light']], settings.mapColors, set('mapColors')),
     toggle('Map cards in Messages', settings.showMaps, set('showMaps')),
     toggle('Words appear as they are sung', settings.wordByWord, set('wordByWord')),
@@ -342,6 +399,9 @@ function lookPanel() {
     toggle('Darken the screen behind type styles', settings.darkStage, set('darkStage')),
     toggle('Album cover behind your windows while music plays', settings.coverWallpaper, set('coverWallpaper')),
     toggle('Edge light', settings.edgeLight, set('edgeLight')),
+    toggle('Swaying, thumping messages', settings.cameraMotion, set('cameraMotion')),
+    ...(settings.style === 'automatic' ? [] : [toggle('Pin this style to the front of the row',
+      pins().includes(settings.style), value => pin(settings.style, value))]),
   ];
 }
 
@@ -418,29 +478,55 @@ function settingsPanel() {
   const keys = el('div', '', 'stack');
   drawKeys(keys, problem);
   const status = el('span', '', 'note');
-  const get = action('Get the new version', () => invoke('open_downloads'), true);
+  const get = action('Update now', async () => {
+    get.disabled = true;
+    status.textContent = 'Downloading the update. kopi will close to install it.';
+    try { await invoke('install_update', { version: found, quietly: false }); } catch (error) {
+      status.textContent = String(error);
+      get.disabled = false;
+    }
+  }, true);
   get.hidden = true;
+  let found = null;
   const check = action('Check for updates', async () => {
     status.textContent = 'Checking';
     get.hidden = true;
     try {
       const installed = (await invoke('version')) ?? '0.0.0';
-      const reply = await fetch('https://api.github.com/repos/amnotpopichu/kopi/releases?per_page=30',
-        { signal: AbortSignal.timeout(10_000) });
-      if (!reply.ok) throw new Error();
-      const found = newestAfter(installed, await reply.json());
+      found = await findUpdate(installed);
       status.textContent = found ? `Version ${found} is available. You have ${installed}.` : `${installed} is the newest.`;
       get.hidden = !found;
     } catch { status.textContent = 'Could not reach GitHub. Try again later.'; }
   });
   const updates = el('div', '', 'stack');
-  updates.append(check, status, get);
+  const install = el('div', '', 'stack');
+  const drawInstall = () => install.replaceChildren(...(settings.autoCheck
+    ? [toggle('Install them when no music is playing', settings.autoInstall, set('autoInstall'))] : []));
+  drawInstall();
+  updates.append(toggle('Check for new versions every day', settings.autoCheck,
+    value => { save({ autoCheck: value }); drawInstall(); }), install, check, status, get,
+    el('span', "Updates come from kopi's GitHub releases, which are not signed. kopi checks each download "
+      + 'against the fingerprint GitHub publishes before running it.', 'note'));
+  const where = el('div', '', 'stack');
+  const drawWhere = () => where.replaceChildren(...(settings.mode === 'window'
+    ? [toggle('Keep the lyrics window on top', settings.onTop, set('onTop'))] : [displays]));
+  drawWhere();
+  const hearing = el('span', '', 'note');
+  const before = beat.count;
+  setTimeout(() => { hearing.textContent = beat.count > before ? 'Hearing beats' : 'No beat heard, using tempo'; }, 2500);
+  hearing.textContent = settings.listen ? 'Listening' : '';
   return [
     action('Show the tour again', startTour),
-    toggle('Show lyrics on the desktop', settings.shown, set('shown')),
+    toggle('Show lyrics', settings.shown, set('shown')),
+    choices('Where lyrics show', [['desktop', 'Over the desktop'], ['window', 'In a window']], settings.mode,
+      value => { save({ mode: value }); drawWhere(); }),
+    where,
     toggle('Hide lyrics when music is paused', settings.hideWhenQuiet, set('hideWhenQuiet')),
     toggle('Keep screen on while music plays', settings.keepAwake, set('keepAwake')),
-    displays,
+    toggle('Save power (20 pictures a second instead of 30)', settings.savePower, set('savePower')),
+    toggle('Move to the beat of what is playing', settings.listen, set('listen')),
+    hearing,
+    el('span', "kopi listens to the computer's sound only while music plays. Nothing is recorded or sent.", 'note'),
     startup,
     toggle('Keyboard shortcuts', settings.shortcuts, value => {
       save({ shortcuts: value });
@@ -449,40 +535,68 @@ function settingsPanel() {
     keys,
     el('h2', 'Updates'),
     updates,
-    el('span', "To find lyrics, the song's title and artist go to NetEase, and with its album and length to LRCLIB. "
-      + 'A NetEase song number goes to the AMLL database on GitHub.', 'note'),
+    el('span', "To find lyrics, the song's title and artist go to NetEase and Deezer, and with its album and length "
+      + 'to LRCLIB. A NetEase song number goes to the AMLL database on GitHub.', 'note'),
   ];
 }
 
+/** Lyrics are to be worked out again, here and on the desktop. */
+function retime(on) {
+  if (on !== undefined) save({ wordTiming: on });
+  app?.event.emit('lyrics');
+  music?.again();
+}
+
+const EXACT = new Set(['AMLL database', 'NetEase', 'Your taps']);
+
 function songPanel() {
+  const practising = toggle('Play the practice song', settings.practice, set('practice'));
   const track = music?.state.track;
-  if (!track) return [el('span', 'Play a song to adjust its timing.', 'note')];
+  if (!track) return [el('span', 'Play a song to adjust its timing.', 'note'), practising];
   const key = keyOf(track);
+  const { source } = music.state;
   const describe = v => (v === 0 ? 'As supplied' : `${Math.abs(v).toFixed(1)} s ${v > 0 ? 'earlier' : 'later'}`);
-  const timing = slider('Word timing', [-5, 5, 0.1], offsetFor(key), describe, value => {
+  const offset = slider('Word timing', [-5, 5, 0.1], offsetFor(key), describe, value => {
     setOffset(key, value);
     app?.event.emit('settings');
   });
-  return [el('strong', track.title), el('span', track.artist, 'note'), timing,
+  const chosen = movement.get(key);
+  const automatic = chosen === null && music.state.lyrics ? ` (automatic: ${intensityName(music.state.lyrics.punch)})` : '';
+  const moves = choices(`Movement${automatic}`, [[null, 'Auto'], [0.08, 'Calm'], [0.5, 'Medium'], [1, 'Intense']], chosen,
+    value => {
+      movement.set(key, value);
+      music.weigh();
+      app?.event.emit('movement');
+      showPanel('song', true);
+    });
+  const start = action('Start tapping', () => { showPanel(null); timing.start(); }, true);
+  start.disabled = !music.state.lines;
+  const taps = !settings.wordTiming ? [el('span', 'Off. Saved taps are kept but not used.', 'note')] : [start,
+    ...(source === 'Your taps' ? [action('Remove my timing for this song', () => { tapped.set(key, null); retime(); })] : [])];
+  return [el('strong', track.title), el('span', track.artist, 'note'),
+          ...(source ? [el('span', `Lyrics from ${source}, ${EXACT.has(source) ? 'real' : 'estimated'} words`, 'note')] : []),
+          moves, offset,
           action('Reset timing', () => {
             setOffset(key, 0);
             app?.event.emit('settings');
-            // Forgetting which song is shown makes the panel draw again, with the slider back at zero.
-            shownSong = '';
-            showPanel('song');
+            showPanel('song', true);
           }),
-          el('span', 'Move words earlier if they trail the singing.', 'note')];
+          el('span', 'Move words earlier if they trail the singing.', 'note'),
+          toggle('Time words myself by tapping', settings.wordTiming, value => { retime(value); showPanel('song', true); }),
+          ...taps,
+          action('Look for lyrics again', () => { app?.event.emit('lyrics', { forget: true }); music.again({ forget: true }); }),
+          practising];
 }
 
 const PANELS = { look: ['Look', lookPanel], settings: ['Settings', settingsPanel], song: ['This song', songPanel],
                  players: ['Players', playersPanel] };
 let open = null, shownSong = '';
 
-function showPanel(id) {
+function showPanel(id, afresh = false) {
   if (id !== 'settings') stopRecording();
   // The song panel is redrawn only for a new song, so a slider is not pulled from under the pointer.
-  const key = keyOf(music?.state.track);
-  const same = id === open && id === 'song' && key === shownSong;
+  const key = `${keyOf(music?.state.track)} ${music?.state.source}`;
+  const same = !afresh && id === open && id === 'song' && key === shownSong;
   open = id;
   shownSong = key;
   $('panel').hidden = !id;
@@ -504,6 +618,7 @@ addEventListener('click', event => {
 });
 
 addEventListener('keydown', event => {
+  if (timing?.key(event)) return;
   // During the tour only its own keys work: Enter continues and Escape skips.
   if (step !== null) {
     if (event.key === 'Escape') endTour();
@@ -529,6 +644,8 @@ app?.event.listen('settings', () => {
   if (open && open !== 'song') showPanel(open);
 });
 
+// The desktop window listens for the music's beat and says when one lands.
+app?.event.listen('beat', () => beat.land());
 shownCover = undefined;
 loadFonts();
 showChoice();

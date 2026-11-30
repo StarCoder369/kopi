@@ -3,7 +3,11 @@
 
 use serde::Serialize;
 
+pub mod deezer;
+pub mod icon;
 pub mod netease;
+pub mod update;
+mod web;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Track {
@@ -141,6 +145,7 @@ mod system {
             "toggle" => session.TryTogglePlayPauseAsync()?.get()?,
             "next" => session.TrySkipNextAsync()?.get()?,
             "previous" => session.TrySkipPreviousAsync()?.get()?,
+            "restart" => session.TryChangePlaybackPositionAsync(0)?.get()?,
             _ => false,
         };
         Ok(())

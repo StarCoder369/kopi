@@ -8,6 +8,15 @@ export function newer(a, b) {
   return false;
 }
 
+const RELEASES = 'https://api.github.com/repos/amnotpopichu/kopi/releases?per_page=30';
+
+/** The newest version above `installed` on GitHub, or null. Throws when GitHub cannot be reached. */
+export async function findUpdate(installed, request = fetch) {
+  const reply = await request(RELEASES, { signal: AbortSignal.timeout(10_000) });
+  if (!reply.ok) throw new Error(`${reply.status}`);
+  return newestAfter(installed, await reply.json());
+}
+
 /** The newest published version above `installed`, or null. */
 export function newestAfter(installed, releases) {
   const best = releases.filter(release => !release.draft)

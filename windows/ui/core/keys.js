@@ -7,6 +7,7 @@ export const ACTIONS = [
   ['next', 'Next style', 'ctrl+alt+KeyN'],
   ['edge', 'Edge light', 'ctrl+alt+KeyE'],
   ['effects', 'Word effects', ''],
+  ['maps', 'Map cards', ''],
   ['open', 'Open kopi', ''],
 ];
 

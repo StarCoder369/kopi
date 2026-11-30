@@ -34,12 +34,12 @@ export async function wordTimed(track, { invoke, request = fetch }) {
   let lineText = '';
   for (const { id } of songs.slice(0, 3)) {
     const shared = await database(id, request);
-    if (shared) return { lines: shared };
+    if (shared) return { lines: shared, source: 'AMLL database' };
     const lyric = await ask('netease_lyric', { id });
     const timed = lyric?.yrc?.lyric;
     if (timed && timed.length <= LONGEST) {
       const lines = parseYRC(timed);
-      if (usable(lines)) return { lines };
+      if (usable(lines)) return { lines, source: 'NetEase' };
     }
     const text = lyric?.lrc?.lyric;
     if (!lineText && text && text.length <= LONGEST) lineText = text;
@@ -55,18 +55,18 @@ export async function wordTimed(track, { invoke, request = fetch }) {
 export async function bestLyrics(track, { invoke, early = () => {}, request = fetch }) {
   let settled = false;
   const fallback = lyricsFor(track, request).then(answer => {
-    if (!settled && answer.lines) early(answer);
+    if (!settled && answer.lines) early({ ...answer, source: 'LRCLIB' });
     return { answer };
   }, error => ({ error }));
   const words = await wordTimed(track, { invoke, request }).catch(() => ({}));
   settled = true;
-  if (words.lines) return { lines: words.lines };
+  if (words.lines) return { lines: words.lines, source: words.source };
   const { answer, error } = await fallback;
-  if (answer?.lines) return answer;
+  if (answer?.lines) return { ...answer, source: 'LRCLIB' };
   // NetEase's line timing covers many small releases that LRCLIB lacks.
   if (words.lineText) {
     const lines = parse(withoutCredits(words.lineText), track.duration);
-    if (usable(lines)) return { lines };
+    if (usable(lines)) return { lines, source: 'NetEase lines' };
   }
   if (error) throw error;
   return answer;

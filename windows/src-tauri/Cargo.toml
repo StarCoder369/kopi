@@ -1,6 +1,6 @@
 [package]
 name = "kopi"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
 license = "MPL-2.0"
 
@@ -8,6 +8,7 @@ license = "MPL-2.0"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+kopi-beat = { path = "../beat" }
 kopi-media = { path = "../media" }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-autostart = "2"

@@ -20,6 +20,14 @@ import { STEPS, playerLine } from '../ui/core/tour.js';
 import { stateOf, advice, report } from '../ui/core/players.js';
 import { parseYRC, parseTTML, matches, withoutCredits } from '../ui/core/words.js';
 import { bestLyrics } from '../ui/core/sources.js';
+import { tapSession } from '../ui/core/tap.js';
+import { tempoOf, pulse as tempoPulse } from '../ui/core/features.js';
+import { shade } from '../ui/styles/messages.js';
+import { tapped, movement } from '../ui/core/settings.js';
+import { due, QUIET } from '../ui/core/autoupdate.js';
+import { beats } from '../ui/core/beats.js';
+import { trayState } from '../ui/core/tray.js';
+import { playerPicture } from '../ui/core/players.js';
 
 const held = parse('[00:10.00]stay with me\n[00:15.00]next', 20)[0].words;
 
@@ -385,4 +393,120 @@ test('word timing wins, and line timing shows while it is looked for', async () 
   // With NetEase out of reach, LRCLIB still answers.
   const alone = await bestLyrics(track, { invoke: async () => { throw new Error('no'); }, request });
   assert.equal(alone.lines[0].words[0].start, 1);
+});
+
+test('tapped words replace the guessed times and keep moving forward', () => {
+  const lines = parse('[00:10.00]paper kite string\n[00:20.00]next line', 30);
+  const session = tapSession(lines, 'words', 0);
+  assert.equal(session.remaining, 5);
+  session.tap(12.08);
+  session.tap(11); // Earlier than the last tap.
+  session.undo();
+  session.tap(13.08);
+  const [first, second] = session.result();
+  assert.deepEqual(first.words.slice(0, 2).map(word => word.start), [12, 13]);
+  assert.equal(first.words[0].end, 13);
+  assert.ok(first.words[2].start > 13);
+  // What was not tapped moves with the latest correction.
+  assert.ok(second.start > 20);
+  assert.equal(lines[0].words[0].start, 10, 'the original is left alone');
+  assert.equal(tapSession(lines, 'words', 100).next, null);
+});
+
+test('tapping a line spreads its words up to the next, even for a repeated line', () => {
+  const lines = parse('[00:10.00]same\n[00:14.00]same\n[00:18.00]same', 30);
+  const session = tapSession(lines, 'lines', 0);
+  session.tap(11.08);
+  session.tap(15.08);
+  const result = session.result();
+  assert.equal(result[0].words[0].start, 11);
+  assert.ok(result[0].words.at(-1).end <= 15);
+});
+
+test('tempo comes only from the same recording', async () => {
+  const track = { title: 'a "kite"', artist: 'folders', duration: 100 };
+  const asked = [];
+  const invoke = async (name, args) => {
+    asked.push([name, args]);
+    return JSON.stringify(name === 'deezer_search' ? { data: [{ id: 1, duration: 200 }, { id: 2, duration: 101 }] } : { bpm: 120 });
+  };
+  assert.equal(await tempoOf(track, invoke), 120);
+  assert.equal(asked[0][1].query, 'artist:"folders" track:"a  kite "');
+  assert.equal(asked[1][1].id, 2);
+  assert.equal(await tempoOf(track, async () => { throw new Error('no'); }), null);
+  assert.equal(tempoPulse(1, 60), 1);
+  assert.equal(tempoPulse(1, null), 0);
+});
+
+test('a song keeps its own timing and movement', () => {
+  const saved = new Map();
+  const storage = { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) };
+  movement.set('one', 0.08, storage);
+  tapped.set('one', [{ start: 1 }], storage);
+  assert.equal(movement.get('one', storage), 0.08);
+  assert.equal(tapped.get('one', storage)[0].start, 1);
+  movement.set('one', null, storage);
+  assert.equal(movement.get('one', storage), null);
+  assert.equal(shade('#101010', 32), '#303030');
+});
+
+test('updates are looked for daily and installed only after quiet', () => {
+  const on = { autoCheck: true, autoInstall: true };
+  const day = 24 * 60 * 60 * 1000;
+  assert.equal(due(on, { checked: 0, found: null, quietSince: null }, day), 'check');
+  assert.equal(due(on, { checked: day, found: null, quietSince: null }, day + 1), null);
+  const found = { checked: day, found: '9.0.0', quietSince: day };
+  assert.equal(due(on, found, day + QUIET - 1), null);
+  assert.equal(due(on, found, day + QUIET), 'install');
+  assert.equal(due(on, { ...found, quietSince: null }, day * 2), null);
+  assert.equal(due({ ...on, autoInstall: false }, found, day + QUIET), null);
+  // Without automatic installs it keeps looking each day.
+  assert.equal(due({ ...on, autoInstall: false }, found, day * 2), 'check');
+  assert.equal(due({ ...on, autoCheck: false }, found, day * 3), null);
+  assert.equal(read({ getItem: () => null }).autoInstall, false);
+});
+
+test('a heard beat fades and is then forgotten', () => {
+  let now = 0;
+  const beat = beats(() => now);
+  assert.equal(beat.heard(), null);
+  beat.land();
+  assert.equal(beat.heard(), 1);
+  now = 3;
+  assert.equal(beat.heard(), null);
+});
+
+test('word timing the user tapped beats every source', async () => {
+  const saved = new Map([['kopi.settings', '{"wordTiming":true}']]);
+  const before = globalThis.localStorage;
+  globalThis.localStorage = { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) };
+  try {
+    const track = playing('Kites');
+    tapped.set(`Kites\u0000Folders`, parse('[00:07.00]my own', 200));
+    movement.set(`Kites\u0000Folders`, 1);
+    let asked = 0;
+    const music = player(quietCover, () => {}, { lookUp: async () => { asked += 1; return found; }, tempo: async () => null });
+    music.follow(track);
+    await settle();
+    assert.equal(asked, 0);
+    assert.equal(music.state.source, 'Your taps');
+    assert.equal(music.state.lyrics.words[0].start, 7);
+    assert.equal(music.state.lyrics.punch, 1);
+    saved.set('kopi.settings', '{}');
+    music.again();
+    await settle();
+    assert.equal(asked, 1);
+    assert.equal(music.state.lyrics.words[0].start, 5);
+  } finally { globalThis.localStorage = before; }
+});
+
+test('the tray shows the song and ticks what is on', async () => {
+  const state = trayState(read({ getItem: () => '{"style":"walk","edgeLight":false,"keepAwake":true}' }),
+                          { title: 'Kites', artist: 'Folders' });
+  assert.equal(state.song, 'Kites, Folders');
+  assert.deepEqual(state.on, ['walk', 'toggle', 'effects', 'maps', 'awake']);
+  assert.equal(trayState(read({ getItem: () => null }), null).song, '');
+  assert.equal(await playerPicture(new ArrayBuffer(0)), null);
+  // A picture whose size does not match its pixels is not drawn.
+  assert.equal(await playerPicture(new Uint8Array([82, 71, 66, 65, 9, 0, 0, 0, 9, 0, 0, 0, 1]).buffer), null);
 });

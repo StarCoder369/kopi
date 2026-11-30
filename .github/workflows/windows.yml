@@ -31,6 +31,9 @@ jobs:
       - name: Check the music reader
         run: cargo test --manifest-path media/Cargo.toml
 
+      - name: Check the beat listener
+        run: cargo test --manifest-path beat/Cargo.toml
+
       - name: Build the installer
         run: |
           npm ci

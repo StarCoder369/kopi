@@ -32,10 +32,16 @@ function shape(c, x, y, w, h, unit, sent, tail) {
   c.restore();
 }
 
-function fill(c, y, h, sent) {
+/** A lighter or darker shade of "#rrggbb". */
+export const shade = (hex, by) => `#${[1, 3, 5].map(at => Math.max(0, Math.min(255, parseInt(hex.slice(at, at + 2), 16) + by))
+  .toString(16).padStart(2, '0')).join('')}`;
+const HEX = /^#[0-9a-f]{6}$/i;
+
+function fill(c, y, h, sent, options) {
+  const chosen = sent ? options?.sentColor : options?.receivedColor;
   const paint = c.createLinearGradient(0, y, 0, y + h);
-  paint.addColorStop(0, sent ? '#2a96ff' : '#303036');
-  paint.addColorStop(1, sent ? '#0a74f5' : '#232327');
+  paint.addColorStop(0, HEX.test(chosen) ? shade(chosen, 20) : sent ? '#2a96ff' : '#303036');
+  paint.addColorStop(1, HEX.test(chosen) ? shade(chosen, -16) : sent ? '#0a74f5' : '#232327');
   return paint;
 }
 
@@ -150,9 +156,10 @@ export function messages(c, { track, time, width, height, punch, effects, onDesk
     const since = clock - bubble.start;
     const arrived = bounce(since + 0.02, punch);
     let x, y;
+    const sway = options?.cameraMotion === false ? 0 : 1;
     if (playful) {
       ({ x, y } = place(bubble, w, h));
-      y += Math.sin(time * (0.5 + 0.7 * punch) + noise(bubble.id) * 6.28) * text * 0.3 + (1 - arrived) * text * 2;
+      y += sway * Math.sin(time * (0.5 + 0.7 * punch) + noise(bubble.id) * 6.28) * text * 0.3 + (1 - arrived) * text * 2;
       x += (1 - arrived) * (x + w / 2 < width / 2 ? -1 : 1) * width * 0.1 * punch;
     } else {
       x = sent ? middle + column / 2 - w : middle - column / 2;
@@ -166,8 +173,10 @@ export function messages(c, { track, time, width, height, punch, effects, onDesk
     c.globalAlpha *= clearing(track, clock) * clamp((since + 0.05) / 0.25) * Math.max(0.28, 1 - age * (playful ? 0.24 : onDesktop ? 0.15 : 0.08));
     const anchorX = playful ? x + w / 2 : sent ? x + w : x, anchorY = playful ? y + h / 2 : y + h;
     c.translate(anchorX + move.x * text / 40, anchorY + move.y * text / 40);
-    if (playful) c.rotate(((noise(bubble.id * 7 + 3) - 0.5) * (4 + 8 * punch) + (1 - arrived) * (sent ? 18 : -18) * punch) * Math.PI / 180);
-    const grow = move.scale * (0.82 + 0.18 * arrived);
+    if (playful) c.rotate(sway * ((noise(bubble.id * 7 + 3) - 0.5) * (4 + 8 * punch) + (1 - arrived) * (sent ? 18 : -18) * punch) * Math.PI / 180);
+    // On lively songs the newest message thumps with the beat.
+    const thump = age === 0 && options?.cameraMotion !== false ? 1 + 0.05 * (options?.beat ?? 0) * punch : 1;
+    const grow = move.scale * (0.82 + 0.18 * arrived) * thump;
     c.scale(grow, grow);
     c.translate(-anchorX, -anchorY);
     c.shadowColor = 'rgba(0, 0, 0, .38)';
@@ -180,7 +189,7 @@ export function messages(c, { track, time, width, height, punch, effects, onDesk
       c.roundRect(x, y, w, h, text * 1.1);
       c.fill();
     } else {
-      c.fillStyle = fill(c, y, h, sent);
+      c.fillStyle = fill(c, y, h, sent, options);
       shape(c, x, y, w, h, text, sent, tail);
       c.fill();
     }

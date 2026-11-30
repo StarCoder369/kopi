@@ -1,0 +1,8 @@
+[package]
+name = "kopi-beat"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_System_Com"] }

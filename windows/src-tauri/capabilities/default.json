@@ -4,7 +4,8 @@
   "windows": [
     "overlay",
     "wallpaper",
-    "main"
+    "main",
+    "lyrics"
   ],
   "permissions": [
     "core:event:allow-listen",

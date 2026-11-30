@@ -38,6 +38,28 @@
     <button type="button" id="shown" aria-pressed="true" aria-label="Lyrics on the desktop" title="Lyrics on the desktop"></button>
   </div>
 </div>
+<section id="tapping" hidden role="dialog" aria-modal="true" aria-labelledby="tap-title">
+  <header>
+    <h1 id="tap-title">Time the words</h1>
+    <p id="tap-song" class="note"></p>
+    <div id="tap-units" class="choices" role="group" aria-label="What each tap times">
+      <button type="button" data-unit="words">Every word</button><button type="button" data-unit="lines">Each line</button>
+    </div>
+    <p id="tap-how"></p>
+    <p id="tap-paused" hidden>The song is paused. Press play in your music app.</p>
+  </header>
+  <div id="tap-lines" aria-live="polite"></div>
+  <footer>
+    <button type="button" id="tap-now" class="strong">Tap (Space)</button>
+    <div class="tap-row">
+      <button type="button" id="tap-undo">Undo (Backspace)</button>
+      <button type="button" id="tap-restart">Restart song</button>
+      <span id="tap-count" class="note"></span>
+      <button type="button" id="tap-cancel">Cancel (Esc)</button>
+      <button type="button" id="tap-save" class="strong">Save</button>
+    </div>
+  </footer>
+</section>
 <section id="tour" hidden role="dialog" aria-modal="true" aria-labelledby="tour-title">
   <div id="tour-picture" aria-hidden="true">
     <span class="lyric one">your lyrics</span><span class="lyric two">appear here</span>

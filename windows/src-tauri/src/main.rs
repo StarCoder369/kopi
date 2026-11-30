@@ -7,7 +7,7 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
     AppHandle, Emitter, Manager, Monitor, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
@@ -35,7 +35,7 @@ const STYLES: [(&str, &str); 11] = [
 ];
 
 /// What a shortcut may ask for. "open" is done here; the overlay does the rest.
-const ACTIONS: [&str; 5] = ["toggle", "next", "edge", "effects", "open"];
+const ACTIONS: [&str; 6] = ["toggle", "next", "edge", "effects", "maps", "open"];
 
 /// The display chosen for the lyrics. Empty means the main one.
 #[derive(Default)]
@@ -66,6 +66,106 @@ fn netease_search(query: String) -> Result<String, String> {
 #[tauri::command(async)]
 fn netease_lyric(id: u64) -> Result<String, String> {
     kopi_media::netease::lyric(id)
+}
+
+#[tauri::command(async)]
+fn deezer_search(query: String) -> Result<String, String> {
+    kopi_media::deezer::search(&query)
+}
+
+#[tauri::command(async)]
+fn deezer_track(id: u64) -> Result<String, String> {
+    kopi_media::deezer::track(id)
+}
+
+/// The beat listening in progress, if any.
+#[derive(Default)]
+struct Ears(Mutex<Option<kopi_beat::Listener>>);
+
+/// Starts or stops listening to the speakers for beats, telling every window as each lands.
+#[tauri::command]
+fn listen(app: AppHandle, on: bool) {
+    let ears = app.state::<Ears>();
+    let mut ears = ears.0.lock().expect("the listener");
+    if !on {
+        *ears = None;
+    } else if ears.is_none() {
+        let app = app.clone();
+        *ears = Some(kopi_beat::listen(move || {
+            let _ = app.emit("beat", ());
+        }));
+    }
+}
+
+/// Shows or removes the window that holds the lyrics when they are not over the desktop.
+// Async: Windows can freeze if a window is made from a command on the main thread.
+#[tauri::command(async)]
+fn set_lyrics_window(app: AppHandle, on: bool, on_top: bool) -> Result<(), String> {
+    let failed = |error: tauri::Error| error.to_string();
+    match (app.get_webview_window("lyrics"), on) {
+        (None, true) => {
+            WebviewWindowBuilder::new(&app, "lyrics", WebviewUrl::App("lyrics.html".into()))
+                .title("kopi lyrics")
+                .inner_size(760.0, 480.0)
+                .min_inner_size(360.0, 240.0)
+                .always_on_top(on_top)
+                .build()
+                .map_err(failed)?;
+            Ok(())
+        }
+        (Some(window), true) => window.set_always_on_top(on_top).map_err(failed),
+        (Some(window), false) => window.destroy().map_err(failed),
+        (None, false) => Ok(()),
+    }
+}
+
+/// Downloads the newer version from kopi's releases, checks it, runs its installer and closes kopi.
+#[tauri::command(async)]
+fn install_update(app: AppHandle, version: String, quietly: bool) -> Result<(), String> {
+    let newer = kopi_media::update::numbers(&version)
+        > kopi_media::update::numbers(&app.package_info().version.to_string());
+    if !newer {
+        return Err("That version is not newer than this one.".into());
+    }
+    let folder = app.path().app_cache_dir().map_err(|error| error.to_string())?.join("update");
+    let installer = kopi_media::update::fetch(&version, &folder)?;
+    let mut run = std::process::Command::new(installer);
+    // A progress bar and no questions, then kopi starts again.
+    run.args(["/P", "/R", "/UPDATE"]);
+    if quietly {
+        run.args(["/ARGS", HIDDEN]);
+    }
+    run.spawn().map_err(|error| error.to_string())?;
+    app.exit(0);
+    Ok(())
+}
+
+/// An installed player's own icon, read from this PC. Empty when there is none to be had.
+#[tauri::command(async)]
+fn player_icon(player: String) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(kopi_media::icon::read(&player))
+}
+
+/// The tray's parts that change: the song line and the ticks.
+struct Tray {
+    song: MenuItem<tauri::Wry>,
+    ticks: Vec<CheckMenuItem<tauri::Wry>>,
+}
+
+/// Shows the song at the top of the tray menu, and ticks what is switched on.
+#[tauri::command]
+fn tray_state(app: AppHandle, song: String, on: Vec<String>) -> Result<(), String> {
+    let tray = app.state::<Tray>();
+    // A menu reads "&" as "underline the next letter", and has room for only a short line.
+    let line: String = song.chars().take(60).collect::<String>().replace('&', "&&");
+    tray.song
+        .set_text(if line.is_empty() { "Nothing playing" } else { &line })
+        .map_err(|error| error.to_string())?;
+    for tick in &tray.ticks {
+        let id = tick.id().as_ref();
+        tick.set_checked(on.iter().any(|wanted| wanted == id)).map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -350,12 +450,19 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(Display::default())
         .manage(Moved::default())
+        .manage(Ears::default())
         .invoke_handler(tauri::generate_handler![
-            now_playing, media_seen, netease_search, netease_lyric, cover, control, monitors, set_display, set_shortcuts, autostart, set_autostart,
+            now_playing, media_seen, netease_search, netease_lyric, deezer_search, deezer_track, listen, set_lyrics_window, install_update, player_icon, tray_state, cover, control, monitors, set_display, set_shortcuts, autostart, set_autostart,
             version, open_downloads, step_aside, set_wallpaper, full_screen,
             keep_awake
         ])
         .on_window_event(|window, event| {
+            // Only the window's own close button asks; kopi removing it does not.
+            if window.label() == "lyrics" {
+                if let WindowEvent::CloseRequested { .. } = event {
+                    let _ = window.app_handle().emit_to("overlay", "action", "window-closed");
+                }
+            }
             if window.label() != "main" {
                 return;
             }
@@ -388,22 +495,45 @@ fn main() {
                 }
             });
 
+            // The overlay ticks these to match the settings as soon as it starts.
+            let tick = |id: &str, name: &str| CheckMenuItem::with_id(app, id, name, true, false, None::<&str>);
             let mut styles = Vec::new();
             for (id, name) in STYLES {
-                styles.push(MenuItem::with_id(app, id, name, true, None::<&str>)?);
+                styles.push(tick(id, name)?);
             }
+            let song = MenuItem::with_id(app, "song", "Nothing playing", false, None::<&str>)?;
+            let shown = tick("toggle", "Show lyrics")?;
+            let switches = [
+                tick("edge", "Edge light")?,
+                tick("effects", "Word effects")?,
+                tick("maps", "Map cards")?,
+                tick("awake", "Keep screen on")?,
+                tick("cover", "Cover wallpaper")?,
+            ];
+            let ticks = styles.iter().chain(&switches).chain([&shown]).cloned().collect();
             let styles: Vec<&dyn tauri::menu::IsMenuItem<_>> =
                 styles.iter().map(|item| item as &dyn tauri::menu::IsMenuItem<_>).collect();
+            let switches: Vec<&dyn tauri::menu::IsMenuItem<_>> =
+                switches.iter().map(|item| item as &dyn tauri::menu::IsMenuItem<_>).collect();
             let menu = Menu::with_items(
                 app,
                 &[
+                    &song,
+                    &PredefinedMenuItem::separator(app)?,
                     &MenuItem::with_id(app, "open", "Open kopi", true, None::<&str>)?,
-                    &MenuItem::with_id(app, "toggle", "Show or hide lyrics", true, None::<&str>)?,
+                    &shown,
+                    &PredefinedMenuItem::separator(app)?,
+                    &MenuItem::with_id(app, "play", "Play or pause", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "skip", "Next song", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "back", "Previous song", true, None::<&str>)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &Submenu::with_items(app, "Switch on or off", true, &switches)?,
                     &Submenu::with_items(app, "Style", true, &styles)?,
                     &PredefinedMenuItem::separator(app)?,
                     &MenuItem::with_id(app, "quit", "Quit kopi", true, None::<&str>)?,
                 ],
             )?;
+            app.manage(Tray { song, ticks });
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().expect("an app icon").clone())
                 .tooltip("kopi")
