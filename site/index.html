@@ -29,28 +29,26 @@
     </div>
     <p class="small need">Free. macOS 14.2 or later, Apple silicon.</p>
     <p class="small">Windows 10 or 11: an early test version.</p>
-    <a class="scroll small" href="#songs">Scroll to play</a>
+    <a class="scroll small" href="#songs">See the styles</a>
   </section>
 
-  <!-- Scrolling through this section moves through the clips, as if the page were the playhead. -->
-  <section class="player" id="songs" aria-label="The styles">
-    <div class="sticky">
-      <div class="screen">
-        <video muted playsinline preload="none" poster="media/messages.jpg" data-src="media/messages.mp4" data-name="Messages"></video>
-        <video muted playsinline preload="none" poster="media/cover.jpg" data-src="media/cover.mp4" data-name="Cover art"></video>
-        <video muted playsinline preload="none" poster="media/fly.jpg" data-src="media/fly.mp4" data-name="Fly-through"></video>
-        <video muted playsinline preload="none" poster="media/constellation.jpg" data-src="media/constellation.mp4" data-name="Constellation"></video>
-        <video muted playsinline preload="none" poster="media/wall.jpg" data-src="media/wall.mp4" data-name="Word wall"></video>
-      </div>
-      <div class="captions">
-        <article data-tint="#2f86ff"><h2>Messages</h2><p>The song arrives as a conversation, one word at a time.</p></article>
-        <article data-tint="#ff8a6b"><h2>Cover art</h2><p>Turn it on and the album becomes your wallpaper, under any style.</p></article>
-        <article data-tint="#6d8bff"><h2>Fly-through</h2><p>Words drop and slide through space, and the camera goes after them.</p></article>
-        <article data-tint="#a99bff"><h2>Constellation</h2><p>Each word is a star, joined as the line is sung.</p></article>
-        <article data-tint="#ffc478"><h2>Word wall</h2><p>Words land one by one on a wall that drifts.</p></article>
-      </div>
-      <ol class="songbar" aria-label="Jump to a style"></ol>
+  <!-- The chosen style plays on the left; the buttons that choose it are on the right. -->
+  <section class="player" id="songs" aria-labelledby="styles-title">
+    <h2 id="styles-title">Pick a style</h2>
+    <div class="screen">
+      <video muted loop playsinline preload="none" poster="media/messages.jpg" data-src="media/messages.mp4" aria-label="Messages style" class="on"></video>
+      <video muted loop playsinline preload="none" poster="media/cover.jpg" data-src="media/cover.mp4" aria-label="Cover art style"></video>
+      <video muted loop playsinline preload="none" poster="media/fly.jpg" data-src="media/fly.mp4" aria-label="Fly-through style"></video>
+      <video muted loop playsinline preload="none" poster="media/constellation.jpg" data-src="media/constellation.mp4" aria-label="Constellation style"></video>
+      <video muted loop playsinline preload="none" poster="media/wall.jpg" data-src="media/wall.mp4" aria-label="Word wall style"></video>
     </div>
+    <ul class="choose">
+      <li><button type="button" data-tint="#2f86ff" aria-pressed="true"><strong>Messages</strong><span>The song arrives as a conversation, one word at a time.</span></button></li>
+      <li><button type="button" data-tint="#ff8a6b" aria-pressed="false"><strong>Cover art</strong><span>Turn it on and the album becomes your wallpaper, under any style.</span></button></li>
+      <li><button type="button" data-tint="#6d8bff" aria-pressed="false"><strong>Fly-through</strong><span>Words drop and slide through space, and the camera goes after them.</span></button></li>
+      <li><button type="button" data-tint="#a99bff" aria-pressed="false"><strong>Constellation</strong><span>Each word is a star, joined as the line is sung.</span></button></li>
+      <li><button type="button" data-tint="#ffc478" aria-pressed="false"><strong>Word wall</strong><span>Words land one by one on a wall that drifts.</span></button></li>
+    </ul>
   </section>
 
   <section class="facts" aria-label="What kopi does on a Mac">
