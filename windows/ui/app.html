@@ -14,6 +14,7 @@
     <button type="button" data-panel="look" aria-expanded="false">Look</button>
     <button type="button" data-panel="settings" aria-expanded="false">Settings</button>
     <button type="button" data-panel="song" aria-expanded="false">This song</button>
+    <button type="button" id="full" title="Full screen (F11)">Full screen</button>
   </nav>
 </div>
 
@@ -21,6 +22,8 @@
   <div class="panel-head"><h1 id="panel-title"></h1><button type="button" id="close">Done</button></div>
   <div id="panel-body"></div>
 </aside>
+
+<button type="button" id="leave" class="glass">Exit full screen (Esc)</button>
 
 <div class="bottom">
   <div class="glass aside" id="aside" hidden><span>Your lyrics wait while this window is in front.</span><button type="button" id="show-me" class="strong">Show me</button></div>

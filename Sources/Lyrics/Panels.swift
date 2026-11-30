@@ -88,6 +88,7 @@ struct LayoutPanel: View {
 }
 
 struct ScreenPanel: View {
+    @AppStorage("lockStyleButton") private var lockStyleButton = true
     @AppStorage("savePower") private var savePower = false
     let surfaces: Surfaces
     @AppStorage("mode") private var mode = DisplayMode.overlay.rawValue
@@ -130,7 +131,9 @@ struct ScreenPanel: View {
                         set: { LockScreen.set($0, display: display); lockDisplays += 1 }))
                         .padding(.leading, 14)
                 }
-                Text("Anyone who sees your locked Mac can read them. Uses a private macOS feature that an update can break. Move the pointer or press a key to see the password field. Keyboard shortcuts do not work while locked; use the button on the lock screen.")
+                Toggle("Style list on the lock screen", isOn: $lockStyleButton)
+                    .padding(.leading, 14)
+                Text("Anyone who sees your locked Mac can read them. Uses a private macOS feature that an update can break. Move the pointer or press a key to see the password field. Keyboard shortcuts do not work while locked; use the buttons on the lock screen.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

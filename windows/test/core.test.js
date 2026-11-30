@@ -9,6 +9,7 @@ import { accentHue } from '../ui/core/palette.js';
 import { effectFor, automaticStyle, intensity } from '../ui/core/effects.js';
 import { read, write, offsetFor, setOffset } from '../ui/core/settings.js';
 import { newestAfter } from '../ui/core/updates.js';
+import { keysOf, fromEvent, assign, describe } from '../ui/core/keys.js';
 import { STYLES } from '../ui/styles/index.js';
 
 const held = parse('[00:10.00]stay with me\n[00:15.00]next', 20)[0].words;
@@ -216,4 +217,18 @@ test('an enormous lyric file is refused rather than drawn', async () => {
   const request = async () => ({ ok: true, status: 200, json: async () => ({ syncedLyrics: huge, duration: 10 }) });
   const answer = await lyricsFor({ title: 'a', artist: 'b', album: '', duration: 10 }, request);
   assert.equal(answer.lines, undefined);
+});
+
+test('shortcuts are recorded, moved between actions and named', () => {
+  const press = (code, held = {}) => fromEvent({ code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...held });
+  assert.equal(press('KeyL'), null);
+  assert.equal(press('KeyL', { shiftKey: true }), null);
+  assert.equal(press('ControlLeft', { ctrlKey: true }), null);
+  assert.equal(press('F8'), 'F8');
+  assert.equal(press('KeyK', { ctrlKey: true, shiftKey: true }), 'ctrl+shift+KeyK');
+  const moved = assign({}, 'effects', 'ctrl+alt+KeyL');
+  assert.deepEqual([moved.effects, moved.toggle, moved.next], ['ctrl+alt+KeyL', '', 'ctrl+alt+KeyN']);
+  assert.equal(keysOf(null).toggle, 'ctrl+alt+KeyL');
+  assert.equal(describe('ctrl+alt+KeyL'), 'Ctrl Alt L');
+  assert.equal(describe(''), 'None');
 });

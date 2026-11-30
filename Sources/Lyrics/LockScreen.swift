@@ -9,7 +9,7 @@ import SwiftUI
 /// The lyrics window ignores all clicks and keys. While the Mac is left alone it covers the whole
 /// screen, so none of the wallpaper shows, and draws its own clock. The moment a key or the pointer
 /// is used it gets out of the way, showing the real clock and password field. A second, small window
-/// holds one show or hide button.
+/// holds the show or hide button and, unless switched off, a list of styles under it.
 @MainActor
 final class LockScreen {
     private let model: AppModel
@@ -23,6 +23,8 @@ final class LockScreen {
     private var lockedAt = Date.distantPast
     /// After the pointer or a key is used, the lyrics come back following this many quiet seconds.
     private static let quiet = 3.0
+    /// How long an open style list stays without any input.
+    private static let patience = 12.0
     /// Input this soon after locking belongs to the act of locking, such as the keys that did it.
     private static let settling = 1.0
     private var activity: NSObjectProtocol?
@@ -83,9 +85,11 @@ final class LockScreen {
             // The whole screen. The picture itself leaves the clock and password field clear.
             let full = screen.frame
             panel.setFrame(full, display: true)
-            let button = Self.makeButton()
-            let size = NSSize(width: 170, height: 44)
-            button.setFrame(NSRect(x: full.maxX - size.width - 24, y: full.minY + full.height * 0.27,
+            let button = Self.makeButton(model: model)
+            // Tall enough for the open list. Its empty parts let clicks through.
+            let size = LockButtons.size
+            let top = full.minY + max(size.height + 8, full.height * 0.5)
+            button.setFrame(NSRect(x: full.maxX - size.width - 24, y: top - size.height,
                                    width: size.width, height: size.height), display: true)
             for window in [panel, button] {
                 window.orderFrontRegardless()
@@ -113,6 +117,7 @@ final class LockScreen {
         watch?.invalidate()
         watch = nil
         LockCover.shared.covering = false
+        LockCover.shared.choosing = false
         for panel in panels { panel.close() }
         panels = []
         buttons = []
@@ -141,7 +146,11 @@ final class LockScreen {
         let still = idle()
         // Nothing touched since the lock settled, or left alone again for a moment.
         let untouched = Date().addingTimeInterval(-still) < lockedAt.addingTimeInterval(Self.settling)
-        let covering = untouched || still > Self.quiet
+        // An open style list waits to be used, and closes if left alone.
+        if LockCover.shared.choosing, still > Self.patience { LockCover.shared.choosing = false }
+        let choosing = LockCover.shared.choosing
+        if choosing { keepUntil = max(keepUntil, Date().addingTimeInterval(2)) }
+        let covering = !choosing && (untouched || still > Self.quiet)
         if covering != LockCover.shared.covering {
             LockCover.shared.covering = covering
             SyncLog.write("lock screen: lyrics \(covering ? "covering" : "stepped aside") after \(Int(still)) s quiet, playing=\(model.isPlaying)")
@@ -172,8 +181,8 @@ final class LockScreen {
         return panel
     }
 
-    private static func makeButton() -> NSPanel {
-        let panel = NSPanel.seeThrough(FirstClickView(rootView: LockButton()))
+    private static func makeButton(model: AppModel) -> NSPanel {
+        let panel = NSPanel.seeThrough(FirstClickView(rootView: LockButtons(model: model)))
         panel.canBecomeVisibleWithoutLogin = true
         return panel
     }
@@ -185,6 +194,8 @@ final class LockScreen {
 final class LockCover: ObservableObject {
     static let shared = LockCover()
     @Published var covering = false
+    /// True while the style list is open.
+    @Published var choosing = false
 }
 
 /// The lyrics as drawn on the lock screen: the whole screen, with a clock at the top.
@@ -273,22 +284,81 @@ private struct LockClock: View {
     }
 }
 
-/// Shows or hides the lyrics without unlocking.
-private struct LockButton: View {
+/// Shows or hides the lyrics, and picks their style, without unlocking. The list is drawn in the
+/// same window: a system menu would open beneath the lock screen.
+private struct LockButtons: View {
+    static let size = NSSize(width: 230, height: 440)
+
+    @ObservedObject var model: AppModel
+    @ObservedObject private var cover = LockCover.shared
     @AppStorage("lockShown") private var shown = true
+    @AppStorage("lockStyleButton") private var changesStyle = true
+    @AppStorage("theme") private var selected = ""
 
     var body: some View {
-        Button { shown.toggle() } label: {
-            Label(shown ? "Hide lyrics" : "Show lyrics", systemImage: shown ? "eye.slash.fill" : "eye.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14).padding(.vertical, 9)
-                .background(Capsule().fill(Color.black.opacity(0.5)))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
-                .contentShape(Capsule())
+        VStack(alignment: .trailing, spacing: 8) {
+            Button { shown.toggle(); cover.choosing = false } label: {
+                capsule(Label(shown ? "Hide lyrics" : "Show lyrics",
+                              systemImage: shown ? "eye.slash.fill" : "eye.fill"))
+            }
+            if changesStyle, shown {
+                Button { cover.choosing.toggle() } label: {
+                    capsule(HStack(spacing: 6) {
+                        Label("Style: \(current)", systemImage: "paintpalette.fill")
+                        Image(systemName: cover.choosing ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 10, weight: .bold))
+                    })
+                }
+                .accessibilityHint("Opens the list of styles")
+                if cover.choosing { list }
+            }
         }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        .buttonStyle(PressStyle())
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+    }
+
+    private var current: String { StyleInfo.all.first { $0.id == selected }?.name ?? model.theme.rawValue }
+
+    private var list: some View {
+        VStack(spacing: 0) {
+            ForEach(StyleInfo.all) { style in
+                let on = style.id == selected
+                Button {
+                    selected = style.id
+                    model.chooseTheme()
+                    cover.choosing = false
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: MenuPanel.symbol(style.theme)).frame(width: 18)
+                        Text(style.name)
+                        Spacer(minLength: 0)
+                        if on { Image(systemName: "checkmark") }
+                    }
+                    .font(.system(size: 13, weight: on ? .bold : .medium))
+                    .padding(.horizontal, 10).frame(height: 28)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color.white.opacity(on ? 0.18 : 0)))
+                    .contentShape(Rectangle())
+                }
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(6)
+        .frame(width: 200)
+        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.black.opacity(0.72)))
+        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
+            .strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+    }
+
+    private func capsule(_ content: some View) -> some View {
+        content
+            .font(.system(size: 13, weight: .semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 14).frame(height: 36)
+            .background(Capsule().fill(Color.black.opacity(0.5)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+            .contentShape(Capsule())
     }
 }
 

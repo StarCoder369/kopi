@@ -3,6 +3,7 @@
   "description": "kopi's two windows tell each other when a setting changes.",
   "windows": [
     "overlay",
+    "wallpaper",
     "main"
   ],
   "permissions": [

@@ -3,7 +3,7 @@
 export const DEFAULTS = {
   style: 'automatic', shown: true, hideWhenQuiet: true, display: '', layout: 'playful', textSize: 24, font: 'system',
   matchSong: true, accentHue: 214, wordEffects: true, wordByWord: true, darkStage: true, edgeLight: true,
-  shortcuts: true, checkUpdates: true,
+  shortcuts: true, checkUpdates: true, keys: {}, coverWallpaper: false,
 };
 
 const KEY = 'kopi.settings';
@@ -13,7 +13,7 @@ export function read(storage = globalThis.localStorage) {
   let saved = {};
   try { saved = JSON.parse(storage?.getItem(KEY) ?? '{}') ?? {}; } catch { /* Start fresh. */ }
   return Object.fromEntries(Object.entries(DEFAULTS).map(([name, value]) =>
-    [name, typeof saved[name] === typeof value ? saved[name] : value]));
+    [name, saved[name] !== null && typeof saved[name] === typeof value ? saved[name] : value]));
 }
 
 export function write(changes, storage = globalThis.localStorage) {

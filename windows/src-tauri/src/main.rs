@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt as _, ShortcutState};
 use tauri_plugin_opener::OpenerExt as _;
@@ -30,9 +30,8 @@ const STYLES: [(&str, &str); 10] = [
     ("wall", "Word wall"),
 ];
 
-/// What each shortcut asks the overlay to do.
-const SHORTCUTS: [(&str, &str); 3] =
-    [("ctrl+alt+l", "toggle"), ("ctrl+alt+n", "next"), ("ctrl+alt+e", "edge")];
+/// What a shortcut may ask for. "open" is done here; the overlay does the rest.
+const ACTIONS: [&str; 5] = ["toggle", "next", "edge", "effects", "open"];
 
 /// The display chosen for the lyrics. Empty means the main one.
 #[derive(Default)]
@@ -68,12 +67,56 @@ fn monitors(app: AppHandle) -> Result<Vec<String>, String> {
 #[tauri::command]
 fn set_display(app: AppHandle, name: String) -> Result<(), String> {
     *app.state::<Display>().0.lock().expect("the display name") = name;
-    place_overlay(&app).map_err(|error| error.to_string())
+    place_windows(&app).map_err(|error| error.to_string())
 }
 
-fn place_overlay(app: &AppHandle) -> tauri::Result<()> {
+/// Shows or removes the window that puts the album cover behind every other window.
+// Async: Windows can freeze if a window is made from a command on the main thread.
+#[tauri::command(async)]
+fn set_wallpaper(app: AppHandle, on: bool) -> Result<(), String> {
+    let failed = |error: tauri::Error| error.to_string();
+    match (app.get_webview_window("wallpaper"), on) {
+        (None, true) => {
+            let window = WebviewWindowBuilder::new(&app, "wallpaper", WebviewUrl::App("wallpaper.html".into()))
+                .title("kopi cover")
+                .decorations(false)
+                .shadow(false)
+                .always_on_bottom(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .focused(false)
+                .focusable(false)
+                .visible(false)
+                .build()
+                .map_err(failed)?;
+            window.set_ignore_cursor_events(true).map_err(failed)?;
+            place_windows(&app).map_err(failed)?;
+            window.show().map_err(failed)
+        }
+        (Some(window), false) => window.destroy().map_err(failed),
+        _ => Ok(()),
+    }
+}
+
+/// Fills the screen with the app window, or puts it back.
+#[tauri::command]
+fn full_screen(app: AppHandle, on: bool) -> Result<(), String> {
+    let Some(window) = app.get_webview_window("main") else { return Ok(()) };
+    window.set_fullscreen(on).map_err(|error| error.to_string())
+}
+
+/// Puts the lyrics, and the cover behind them, on the chosen display.
+fn place_windows(app: &AppHandle) -> tauri::Result<()> {
+    for label in ["overlay", "wallpaper"] {
+        if let Some(window) = app.get_webview_window(label) {
+            place(app, &window)?;
+        }
+    }
+    Ok(())
+}
+
+fn place(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
     let name = app.state::<Display>().0.lock().expect("the display name").clone();
-    let Some(window) = app.get_webview_window("overlay") else { return Ok(()) };
     let named = app
         .available_monitors()?
         .into_iter()
@@ -100,18 +143,28 @@ fn place_overlay(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Turns the keyboard shortcuts on or off. Says which could not be taken by kopi.
+/// Registers the chosen shortcuts, given as (action, keys), or removes them all. Says which could
+/// not be taken by kopi.
 #[tauri::command]
-fn set_shortcuts(app: AppHandle, on: bool) -> Result<(), String> {
+fn set_shortcuts(app: AppHandle, on: bool, keys: Vec<(String, String)>) -> Result<(), String> {
     let shortcuts = app.global_shortcut();
     shortcuts.unregister_all().map_err(|error| error.to_string())?;
     if !on {
         return Ok(());
     }
     let mut taken = Vec::new();
-    for (keys, action) in SHORTCUTS {
-        let registered = shortcuts.on_shortcut(keys, move |app, _, event| {
-            if event.state == ShortcutState::Pressed {
+    for (action, keys) in keys {
+        let Some(action) = ACTIONS.into_iter().find(|known| *known == action) else { continue };
+        if keys.is_empty() {
+            continue;
+        }
+        let registered = shortcuts.on_shortcut(keys.as_str(), move |app, _, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            if action == "open" {
+                show_app(app);
+            } else {
                 let _ = app.emit_to("overlay", "action", action);
             }
         });
@@ -204,7 +257,7 @@ fn main() {
         .manage(Display::default())
         .invoke_handler(tauri::generate_handler![
             now_playing, cover, control, monitors, set_display, set_shortcuts, autostart, set_autostart,
-            version, open_downloads, step_aside
+            version, open_downloads, step_aside, set_wallpaper, full_screen
         ])
         .on_window_event(|window, event| {
             if window.label() != "main" {
@@ -219,7 +272,7 @@ fn main() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
-            place_overlay(&handle)?;
+            place_windows(&handle)?;
             let overlay = app.get_webview_window("overlay").expect("the overlay window");
             overlay.set_ignore_cursor_events(true)?;
             overlay.show()?;
@@ -234,7 +287,7 @@ fn main() {
                     // Displays are unplugged and resized, and the taskbar moves, with no event to
                     // say so. A display caught mid-change is tried again at the next check.
                     if check % CHECKS_PER_PLACEMENT == 0 {
-                        let _ = place_overlay(&watched);
+                        let _ = place_windows(&watched);
                     }
                 }
             });

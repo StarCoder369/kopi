@@ -7,6 +7,7 @@ import { prepare, drawStage } from './stage.js';
 import { STYLES, AUTOMATIC } from './styles/index.js';
 import { loadFonts } from './styles/common.js';
 import { DEMO_TRACK, DEMO_LRC } from './demo.js';
+import { keysOf } from './core/keys.js';
 
 const app = window.__TAURI__;
 const query = new URLSearchParams(location.search);
@@ -27,11 +28,12 @@ if (app) {
     if (payload === 'toggle') settings = write({ shown: !settings.shown });
     else if (payload === 'next') settings = write({ style: ids[(ids.indexOf(settings.style) + 1) % ids.length] });
     else if (payload === 'edge') settings = write({ edgeLight: !settings.edgeLight });
+    else if (payload === 'effects') settings = write({ wordEffects: !settings.wordEffects });
     else if (ids.includes(payload)) settings = write({ style: payload, shown: true });
     app.event.emit('settings');
   });
   app.core.invoke('set_display', { name: settings.display }).catch(() => {});
-  app.core.invoke('set_shortcuts', { on: settings.shortcuts }).catch(() => {});
+  app.core.invoke('set_shortcuts', { on: settings.shortcuts, keys: Object.entries(keysOf(settings.keys)) }).catch(() => {});
   music.poll();
 } else {
   // Preview in a browser: practice lines on a loop.
@@ -72,9 +74,21 @@ function frame(now = performance.now()) {
 }
 
 let showing = false;
+/** Whether the cover window is open. */
+let wallpaper = false;
+
+/** The cover sits behind everything while it is wanted and music plays. */
+function showWallpaper(state) {
+  const wanted = Boolean(settings.coverWallpaper && state.playing && state.cover);
+  if (wanted === wallpaper || !app) return;
+  wallpaper = wanted;
+  // Asked again at the next picture if it fails.
+  app.core.invoke('set_wallpaper', { on: wanted }).catch(error => { console.error(error); wallpaper = !wanted; });
+}
 
 function draw() {
   const { state } = music;
+  showWallpaper(state);
   // A status message goes away after a few seconds, so nothing sits on the desktop.
   const message = settings.shown && !browsing && music.sinceMessage() < 6 ? state.message : '';
   if (status.textContent !== message) status.textContent = message;
@@ -86,7 +100,9 @@ function draw() {
   if (showing) {
     const { context, width, height } = prepare(canvas);
     drawStage(context, { lyrics: state.lyrics, time: state.position() + offsetFor(keyOf(state.track)),
-                         width, height, hue: state.hue, settings, onDesktop: !query.has('full'),
+                         width, height, hue: state.hue,
+                         // A dark layer would hide the cover behind.
+                         settings: wallpaper ? { ...settings, darkStage: false } : settings, onDesktop: !query.has('full'),
                          card: { track: state.track, cover: state.cover } });
     drawn = true;
     leftAt = 0;

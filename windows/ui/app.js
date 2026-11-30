@@ -10,6 +10,7 @@ import { backdrop } from './backdrop.js';
 import { icon } from './icons.js';
 import { prepare, drawStage, chosenStyle } from './stage.js';
 import { DEMO_TRACK, DEMO_LRC } from './demo.js';
+import { ACTIONS, keysOf, fromEvent, assign, describe } from './core/keys.js';
 
 const app = window.__TAURI__;
 const $ = id => document.getElementById(id);
@@ -53,8 +54,32 @@ function draw() {
   backdrop(context, { width, height, colors: style.colors, cover: music?.state.cover,
                       time: reduced.matches ? 0 : elapsed });
   drawStage(context, { lyrics, time, width, height, hue: live?.hue ?? 214, settings, onDesktop: false,
-                       clear: [64, 150], card: live ? { track: live.track, cover: live.cover } : null });
+                       clear: full ? [0, 0] : [64, 150], card: live ? { track: live.track, cover: live.cover } : null });
 }
+
+// MARK: - Full screen
+
+let full = false, rest = 0;
+
+/** Fills the screen with the style and nothing else. */
+function setFull(on) {
+  full = on;
+  document.body.classList.toggle('full', on);
+  if (on) showPanel(null);
+  stir();
+  invoke('full_screen', { on }).catch(() => {});
+}
+
+/** The pointer and the way out show while the mouse moves, then rest. */
+function stir() {
+  document.body.classList.remove('resting');
+  clearTimeout(rest);
+  if (full) rest = setTimeout(() => document.body.classList.add('resting'), 2500);
+}
+
+$('full').addEventListener('click', () => setFull(true));
+$('leave').addEventListener('click', () => setFull(false));
+addEventListener('mousemove', stir);
 
 // MARK: - Dock and player
 
@@ -199,9 +224,64 @@ function lookPanel() {
     toggle('Words appear as they are sung', settings.wordByWord, set('wordByWord')),
     toggle('Word effects', settings.wordEffects, set('wordEffects')),
     toggle('Darken the screen behind type styles', settings.darkStage, set('darkStage')),
+    toggle('Album cover behind your windows while music plays', settings.coverWallpaper, set('coverWallpaper')),
     toggle('Edge light', settings.edgeLight, set('edgeLight')),
   ];
 }
+
+// MARK: - Shortcut keys
+
+/** The action whose keys are being recorded, and how to stop. */
+let recording = null;
+
+function register(problem, on = settings.shortcuts) {
+  return invoke('set_shortcuts', { on, keys: Object.entries(keysOf(settings.keys)) })
+    .then(() => { problem.textContent = ''; })
+    .catch(error => { problem.textContent = String(error); });
+}
+
+function stopRecording() {
+  if (!recording) return;
+  const { problem, node } = recording;
+  recording = null;
+  register(problem);
+  drawKeys(node, problem);
+}
+
+function drawKeys(node, problem) {
+  const keys = keysOf(settings.keys);
+  node.replaceChildren(el('span', 'Click a shortcut, then press the new keys. Escape cancels; Delete clears.', 'note'),
+    ...ACTIONS.map(([id, name]) => {
+      const waiting = recording?.id === id;
+      const button = action(waiting ? 'Press keys' : describe(keys[id]), () => {
+        recording = { id, node, problem };
+        // Otherwise pressing a shortcut in use would run it instead of being recorded.
+        register(problem, false);
+        drawKeys(node, problem);
+      });
+      button.className = waiting ? 'key strong' : 'key';
+      button.setAttribute('aria-label', `${name}: ${describe(keys[id])}`);
+      return row(name, button);
+    }),
+    action('Restore the usual keys', () => { recording = null; save({ keys: {} }); register(problem); drawKeys(node, problem); }),
+    el('span', 'On many European keyboards Ctrl Alt types extra characters; choose other keys there.', 'note'),
+    problem);
+}
+
+addEventListener('keydown', event => {
+  if (!recording) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const { id } = recording;
+  const bare = !(event.ctrlKey || event.altKey || event.metaKey || event.shiftKey);
+  if (event.key === 'Escape') return stopRecording();
+  const combo = bare && (event.key === 'Delete' || event.key === 'Backspace') ? '' : fromEvent(event);
+  if (combo === null) return;
+  save({ keys: assign(settings.keys, id, combo) });
+  stopRecording();
+}, true);
+// Clicking away ends the recording, so the shortcuts come back.
+addEventListener('blur', () => stopRecording());
 
 function settingsPanel() {
   const displays = el('div', '', 'stack');
@@ -220,8 +300,7 @@ function settingsPanel() {
   }).catch(() => {});
   const problem = el('span', '', 'note');
   const keys = el('div', '', 'stack');
-  keys.append(row('Show or hide lyrics', el('kbd', 'Ctrl Alt L')), row('Next style', el('kbd', 'Ctrl Alt N')),
-              row('Edge light', el('kbd', 'Ctrl Alt E')), problem);
+  drawKeys(keys, problem);
   const status = el('span', '', 'note');
   const get = action('Get the new version', () => invoke('open_downloads'), true);
   get.hidden = true;
@@ -247,8 +326,7 @@ function settingsPanel() {
     startup,
     toggle('Keyboard shortcuts', settings.shortcuts, value => {
       save({ shortcuts: value });
-      invoke('set_shortcuts', { on: value }).then(() => { problem.textContent = ''; })
-        .catch(error => { problem.textContent = String(error); });
+      register(problem);
     }),
     keys,
     el('h2', 'Updates'),
@@ -275,6 +353,7 @@ const PANELS = { look: ['Look', lookPanel], settings: ['Settings', settingsPanel
 let open = null, shownSong = '';
 
 function showPanel(id) {
+  if (id !== 'settings') stopRecording();
   // The song panel is redrawn only for a new song, so a slider is not pulled from under the pointer.
   const key = keyOf(music?.state.track);
   const same = id === open && id === 'song' && key === shownSong;
@@ -297,7 +376,8 @@ $('close').addEventListener('click', () => showPanel(null));
 addEventListener('click', event => { if (event.detail > 0) event.target.closest('button')?.blur(); });
 
 addEventListener('keydown', event => {
-  if (event.key === 'Escape') showPanel(null);
+  if (event.key === 'F11') { event.preventDefault(); setFull(!full); }
+  else if (event.key === 'Escape') { if (full) setFull(false); else showPanel(null); }
   else if (event.target.closest('button, input')) return;
   else if (event.key === ' ') { event.preventDefault(); control('toggle'); }
   else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
