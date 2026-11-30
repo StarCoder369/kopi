@@ -131,6 +131,8 @@ check(Pop.at(1) == Pop(), "word settles")
 let path = [CGPoint(x: 0, y: 0), CGPoint(x: 10, y: 0), CGPoint(x: 10, y: 10)]
 check(Route.walked(path, fraction: 0.75).last == CGPoint(x: 10, y: 5), "route walked by distance")
 check(Route.walked(path, fraction: 0).last == path[0] && Route.walked(path, fraction: 1).last == path[2], "route ends")
+check([0.1, 0.4, 0.6].allSatisfy { Array(Route.walked(path, fraction: 0.9).prefix(Route.walked(path, fraction: $0).count - 1))
+    == Array(Route.walked(path, fraction: $0).dropLast()) }, "the walked trail keeps its shape as it grows")
 check(Bounce.arrival(0) == 0 && Bounce.arrival(2) == 1 && Bounce.arrival(0.25) > 1, "arrival springs past and settles")
 
 let sky = LRCParser.parse("[00:01.00]stars in the night sky\n[00:05.00]the moon and stars", trackDuration: 10)

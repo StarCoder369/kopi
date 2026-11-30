@@ -351,7 +351,8 @@ struct MapWalkView: View {
         ground.stroke(path, with: .color(blue.opacity(0.3)), style: style)
         // The way already walked.
         var trail = Path()
-        trail.addLines((0...80).map { along(progress * Double($0) / 80) })
+        // Through the route's own corners, so what has been walked stays put and only the tip grows.
+        trail.addLines(Route.walked(map.route, fraction: progress))
         ground.stroke(trail, with: .color(MapMark.edge), style: StrokeStyle(lineWidth: 14, lineCap: .round, lineJoin: .round))
         ground.stroke(trail, with: .color(blue), style: style)
 
