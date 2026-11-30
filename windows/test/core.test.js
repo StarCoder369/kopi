@@ -17,6 +17,7 @@ import { progress } from '../ui/styles/walk.js';
 import { ready } from '../ui/core/maps.js';
 import { MAP_FILES } from '../ui/core/place-list.js';
 import { STEPS, playerLine } from '../ui/core/tour.js';
+import { stateOf, advice, report } from '../ui/core/players.js';
 
 const held = parse('[00:10.00]stay with me\n[00:15.00]next', 20)[0].words;
 
@@ -319,4 +320,18 @@ test('a cover picture is freed when the song changes', () => {
   globalThis.setTimeout = () => 0;
   try { asked.follow({ ...track, title: 'practice two' }); } finally { globalThis.setTimeout = timer; }
   assert.equal(closed, 1);
+});
+
+test('the player details say why no song shows, without naming songs', () => {
+  const browser = { app: 'chrome.exe', player: null, playing: true, titled: true, problem: '' };
+  const spotify = { app: 'Spotify.exe', player: 'Spotify', playing: false, titled: false, problem: '' };
+  assert.equal(stateOf('Spotify', [browser], null), 'missing');
+  assert.equal(stateOf('Spotify', [spotify], null), 'open');
+  assert.equal(stateOf('Spotify', [spotify], { player: 'Spotify' }), 'following');
+  assert.match(advice([], ''), /no media at all/);
+  assert.match(advice([browser], ''), /web browser/);
+  assert.match(advice([spotify], ''), /names no song/);
+  assert.match(advice([{ ...spotify, problem: 'refused' }], ''), /refused/);
+  assert.match(advice(null, 'broken'), /broken/);
+  assert.match(report('1.0.1', [browser, spotify], ''), /Spotify\.exe \| Spotify \| not playing \| no song/);
 });

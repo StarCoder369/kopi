@@ -26,7 +26,7 @@ nav { padding: 5px; display: flex; gap: 3px; }
 .dock button[aria-pressed="true"] { background: var(--ink); color: #0b0b0d; }
 .icon { display: grid; place-items: center; width: 20px; height: 20px; pointer-events: none; }
 .icon svg { width: 100%; height: 100%; }
-.bar { padding: 8px; display: flex; align-items: center; gap: 6px; width: min(600px, 100%); }
+.bar { padding: 8px; display: flex; align-items: center; gap: 6px; width: min(760px, 100%); }
 .cover { width: 44px; height: 44px; flex: none; border-radius: 10px; overflow: hidden; display: grid; place-items: center;
   background: rgba(255, 255, 255, .08); margin-right: 6px; }
 .cover canvas { width: 100%; height: 100%; }
@@ -101,3 +101,13 @@ body.touring .top, body.touring .bottom, body.touring #panel, body.touring #leav
   #tour-words, #tour-picture .lyric, #tour-picture .window { animation: none; }
   #tour-picture .window { transform: translate(-100px, 26px) scale(.6); opacity: .45; }
 }
+
+/* The two players, each with its state as a dot: filled when followed, a ring when only seen. */
+#players { display: flex; gap: 4px; }
+.bar button.player { display: flex; align-items: center; gap: 6px; width: auto; padding: 0 10px; height: 32px;
+  border-radius: 99px; background: rgba(255, 255, 255, .1); font-size: 12px; white-space: nowrap; }
+.player i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--soft); }
+.player[data-state="open"] i { border-color: #f5f5f7; }
+.player[data-state="following"] i { border-color: #34c759; background: #34c759; }
+.player[data-state="missing"] { color: var(--soft); }
+.listed { overflow-wrap: anywhere; user-select: text; }

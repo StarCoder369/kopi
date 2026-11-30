@@ -12,6 +12,7 @@ import { prepare, drawStage, chosenStyle } from './stage.js';
 import { DEMO_TRACK, DEMO_LRC } from './demo.js';
 import { ACTIONS, keysOf, fromEvent, assign, describe } from './core/keys.js';
 import { STEPS, playerLine } from './core/tour.js';
+import { PLAYERS, SAYS, stateOf, advice, report } from './core/players.js';
 
 const app = window.__TAURI__;
 const $ = id => document.getElementById(id);
@@ -183,6 +184,7 @@ function showSong() {
     } else $('cover').replaceChildren(icon('note'));
   }
   showAside();
+  showPlayers();
   $('tour-state').textContent = playerLine(state);
   if (open === 'song') showPanel('song');
 }
@@ -192,6 +194,65 @@ $('shown').addEventListener('click', () => save({ shown: !settings.shown }));
 const control = action => invoke('control', { action }).catch(() => {});
 for (const button of document.querySelectorAll('[data-control]')) {
   button.addEventListener('click', () => control(button.dataset.control));
+}
+
+// MARK: - Players
+
+/** What Windows last listed in its media controls, or why it could not be asked. */
+let seen = null, seenProblem = '';
+
+for (const player of PLAYERS) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'player';
+  button.dataset.player = player;
+  button.append(Object.assign(document.createElement('i'), { ariaHidden: 'true' }), player);
+  button.addEventListener('click', () => showPanel(open === 'players' ? null : 'players'));
+  $('players').append(button);
+}
+
+function showPlayers() {
+  for (const button of $('players').children) {
+    const { player } = button.dataset;
+    const state = stateOf(player, seen, music?.state.track);
+    button.dataset.state = state;
+    button.title = `${player}: ${SAYS[state]}. Click for details.`;
+    button.setAttribute('aria-label', `${player}, ${SAYS[state]}`);
+  }
+}
+
+/** Looks again every few seconds; the open Players panel follows. */
+async function look() {
+  try {
+    const next = await invoke('media_seen');
+    const changed = JSON.stringify(next) !== JSON.stringify(seen) || seenProblem;
+    seen = next;
+    seenProblem = '';
+    if (changed) refreshPlayers();
+  } catch (error) {
+    if (seenProblem !== String(error)) { seenProblem = String(error); refreshPlayers(); }
+  }
+  if (app) setTimeout(look, 3000);
+}
+
+function refreshPlayers() {
+  showPlayers();
+  if (open === 'players') showPanel('players');
+}
+
+function playersPanel() {
+  const rows = PLAYERS.map(player => row(player, el('span', SAYS[stateOf(player, seen, music?.state.track)], 'note')));
+  const listed = (seen ?? []).map(one => el('span',
+    `${one.app || '(no name)'}: ${one.player ?? 'ignored'}${one.problem ? `, ${one.problem}` : ''}`, 'note listed'));
+  const copy = action('Copy details', async () => {
+    try {
+      await navigator.clipboard.writeText(report((await invoke('version')) ?? 'preview', seen, seenProblem));
+      copy.textContent = 'Copied';
+    } catch { copy.textContent = 'Could not copy'; }
+  }, true);
+  return [...rows, el('span', advice(seen, seenProblem)), el('h2', 'Windows media controls list'),
+          ...(listed.length ? listed : [el('span', 'Nothing', 'note')]), copy,
+          el('span', 'The copied text names programs, never songs.', 'note')];
 }
 
 // MARK: - Panels
@@ -412,7 +473,8 @@ function songPanel() {
           el('span', 'Move words earlier if they trail the singing.', 'note')];
 }
 
-const PANELS = { look: ['Look', lookPanel], settings: ['Settings', settingsPanel], song: ['This song', songPanel] };
+const PANELS = { look: ['Look', lookPanel], settings: ['Settings', settingsPanel], song: ['This song', songPanel],
+                 players: ['Players', playersPanel] };
 let open = null, shownSong = '';
 
 function showPanel(id) {
@@ -471,5 +533,7 @@ loadFonts();
 showChoice();
 showSong();
 music?.poll();
+showPlayers();
+look();
 if (!settings.toured) startTour();
 frame();

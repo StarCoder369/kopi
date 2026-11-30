@@ -16,6 +16,20 @@ pub struct Track {
     pub playing: bool,
 }
 
+/// One program in the Windows media controls, as seen when looking for a problem. No song names.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Seen {
+    /// The name Windows gives the program.
+    pub app: String,
+    /// The player kopi takes it for, if any.
+    pub player: Option<String>,
+    pub playing: bool,
+    /// Whether it names a song.
+    pub titled: bool,
+    /// What went wrong while reading it. Empty when nothing did.
+    pub problem: String,
+}
+
 /// The player's name, for the two players kopi follows. Browsers and video apps are ignored.
 pub fn player_name(app: &str) -> Option<&'static str> {
     let app = app.to_lowercase();
@@ -55,6 +69,17 @@ pub fn now_playing() -> Result<Option<Track>, String> {
     Ok(None)
 }
 
+/// Everything in the Windows media controls, including programs kopi ignores.
+#[cfg(windows)]
+pub fn seen() -> Result<Vec<Seen>, String> {
+    system::seen().map_err(|error| error.message())
+}
+
+#[cfg(not(windows))]
+pub fn seen() -> Result<Vec<Seen>, String> {
+    Ok(Vec::new())
+}
+
 /// The album cover of the song with this title, as picture bytes. Empty when there is none.
 #[cfg(windows)]
 pub fn cover(title: &str) -> Result<Vec<u8>, String> {
@@ -79,10 +104,11 @@ pub fn control(_action: &str) -> Result<(), String> {
 
 #[cfg(windows)]
 mod system {
-    use super::{advanced, player_name, split_artist, Track};
+    use super::{advanced, player_name, split_artist, Seen, Track};
     use std::time::{SystemTime, UNIX_EPOCH};
     use windows::core::Result;
     use windows::Media::Control::{
+        GlobalSystemMediaTransportControlsSession as Session,
         GlobalSystemMediaTransportControlsSessionManager as Manager,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
     };
@@ -150,43 +176,77 @@ mod system {
 
     pub fn read() -> Result<Option<Track>> {
         let sessions = Manager::RequestAsync()?.get()?.GetSessions()?;
-        let mut paused = None;
+        let (mut paused, mut problem) = (None, None);
         for index in 0..sessions.Size()? {
-            let session = sessions.GetAt(index)?;
-            let Some(player) = player_name(&session.SourceAppUserModelId()?.to_string()) else { continue };
-            let playing = session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
-            if !playing && paused.is_some() {
-                continue;
+            // One program that cannot be read must not hide the others.
+            match sessions.GetAt(index).and_then(|session| track(&session)) {
+                // A playing player wins over a paused one.
+                Ok(Some(track)) if track.playing => return Ok(Some(track)),
+                Ok(Some(track)) => paused = paused.or(Some(track)),
+                Ok(None) => {}
+                Err(error) => problem = Some(error),
             }
-            let media = session.TryGetMediaPropertiesAsync()?.get()?;
-            let title = media.Title()?.to_string();
-            if title.is_empty() {
-                continue;
-            }
-            let (artist, album) =
-                split_artist(&media.Artist()?.to_string(), &media.AlbumTitle()?.to_string());
-            let timeline = session.GetTimelineProperties()?;
-            let duration = timeline.EndTime()?.Duration as f64 / TICKS;
-            let reported = timeline.Position()?.Duration as f64 / TICKS;
-            let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-            let now = TO_1970 + (since.as_nanos() / 100) as i64;
-            let age = (now - timeline.LastUpdatedTime()?.UniversalTime) as f64 / TICKS;
-            let track = Track {
-                player: player.to_string(),
-                title,
-                artist,
-                album,
-                duration,
-                position: advanced(reported, age, playing, duration),
-                playing,
-            };
-            // A playing player wins over a paused one.
-            if playing {
-                return Ok(Some(track));
-            }
-            paused = Some(track);
         }
-        Ok(paused)
+        match (paused, problem) {
+            (None, Some(error)) => Err(error),
+            (paused, _) => Ok(paused),
+        }
+    }
+
+    /// The song in one program's session, when it is a music player that names one.
+    fn track(session: &Session) -> Result<Option<Track>> {
+        let Some(player) = player_name(&session.SourceAppUserModelId()?.to_string()) else { return Ok(None) };
+        let playing = session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
+        let media = session.TryGetMediaPropertiesAsync()?.get()?;
+        let title = media.Title()?.to_string();
+        if title.is_empty() {
+            return Ok(None);
+        }
+        let (artist, album) = split_artist(&media.Artist()?.to_string(), &media.AlbumTitle()?.to_string());
+        let timeline = session.GetTimelineProperties()?;
+        let duration = timeline.EndTime()?.Duration as f64 / TICKS;
+        let reported = timeline.Position()?.Duration as f64 / TICKS;
+        let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        let now = TO_1970 + (since.as_nanos() / 100) as i64;
+        let age = (now - timeline.LastUpdatedTime()?.UniversalTime) as f64 / TICKS;
+        Ok(Some(Track {
+            player: player.to_string(),
+            title,
+            artist,
+            album,
+            duration,
+            position: advanced(reported, age, playing, duration),
+            playing,
+        }))
+    }
+
+    pub fn seen() -> Result<Vec<Seen>> {
+        let sessions = Manager::RequestAsync()?.get()?.GetSessions()?;
+        let mut list = Vec::new();
+        for index in 0..sessions.Size()? {
+            let mut one = Seen {
+                app: String::new(),
+                player: None,
+                playing: false,
+                titled: false,
+                problem: String::new(),
+            };
+            let looked = (|| -> Result<()> {
+                let session = sessions.GetAt(index)?;
+                one.app = session.SourceAppUserModelId()?.to_string();
+                one.player = player_name(&one.app).map(str::to_string);
+                one.playing = session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
+                one.titled = !session.TryGetMediaPropertiesAsync()?.get()?.Title()?.is_empty();
+                // The last thing kopi needs from a player.
+                session.GetTimelineProperties()?.EndTime()?;
+                Ok(())
+            })();
+            if let Err(error) = looked {
+                one.problem = error.message();
+            }
+            list.push(one);
+        }
+        Ok(list)
     }
 }
 

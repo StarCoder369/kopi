@@ -9,7 +9,10 @@ use std::time::Duration;
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
+};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt as _, ShortcutState};
 use tauri_plugin_opener::OpenerExt as _;
@@ -46,6 +49,12 @@ const CHECKS_PER_PLACEMENT: u32 = 8;
 #[tauri::command(async)]
 fn now_playing() -> Result<Option<kopi_media::Track>, String> {
     kopi_media::now_playing()
+}
+
+/// Every program in the Windows media controls, to find out why a song is not seen.
+#[tauri::command(async)]
+fn media_seen() -> Result<Vec<kopi_media::Seen>, String> {
+    kopi_media::seen()
 }
 
 #[tauri::command(async)]
@@ -119,11 +128,55 @@ fn keep_awake(on: bool) {
     let _ = on;
 }
 
-/// Fills the screen with the app window, or puts it back.
+/// Where the app window was before full screen took it to another display, and whether it was
+/// maximized.
+#[derive(Default)]
+struct Moved(Mutex<Option<(PhysicalPosition<i32>, bool)>>);
+
+/// Fills the screen with the app window, or puts it back. With a display chosen in Settings, full
+/// screen goes there; otherwise it stays on the display the window is on.
 #[tauri::command]
 fn full_screen(app: AppHandle, on: bool) -> Result<(), String> {
     let Some(window) = app.get_webview_window("main") else { return Ok(()) };
-    window.set_fullscreen(on).map_err(|error| error.to_string())
+    fill_screen(&app, &window, on).map_err(|error| error.to_string())
+}
+
+fn fill_screen(app: &AppHandle, window: &WebviewWindow, on: bool) -> tauri::Result<()> {
+    let moved = app.state::<Moved>();
+    let mut moved = moved.0.lock().expect("where the window was");
+    if !on {
+        window.set_fullscreen(false)?;
+        if let Some((position, maximized)) = moved.take() {
+            window.set_position(position)?;
+            if maximized {
+                window.maximize()?;
+            }
+        }
+        return Ok(());
+    }
+    *moved = None;
+    if let Some(target) = chosen_monitor(app)? {
+        let here = window.current_monitor()?;
+        if here.is_none_or(|here| here.position() != target.position()) {
+            let maximized = window.is_maximized()?;
+            if maximized {
+                // A maximized window does not move.
+                window.unmaximize()?;
+            }
+            *moved = Some((window.outer_position()?, maximized));
+            window.set_position(*target.position())?;
+        }
+    }
+    window.set_fullscreen(true)
+}
+
+/// The display named in Settings, if one is named and plugged in.
+fn chosen_monitor(app: &AppHandle) -> tauri::Result<Option<Monitor>> {
+    let name = app.state::<Display>().0.lock().expect("the display name").clone();
+    Ok(app
+        .available_monitors()?
+        .into_iter()
+        .find(|monitor| monitor.name().is_some_and(|n| *n == name)))
 }
 
 /// Puts the lyrics, and the cover behind them, on the chosen display.
@@ -137,12 +190,7 @@ fn place_windows(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn place(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
-    let name = app.state::<Display>().0.lock().expect("the display name").clone();
-    let named = app
-        .available_monitors()?
-        .into_iter()
-        .find(|monitor| monitor.name().is_some_and(|n| *n == name));
-    let monitor = match named {
+    let monitor = match chosen_monitor(app)? {
         Some(monitor) => Some(monitor),
         None => app.primary_monitor()?,
     };
@@ -290,8 +338,9 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .manage(Display::default())
+        .manage(Moved::default())
         .invoke_handler(tauri::generate_handler![
-            now_playing, cover, control, monitors, set_display, set_shortcuts, autostart, set_autostart,
+            now_playing, media_seen, cover, control, monitors, set_display, set_shortcuts, autostart, set_autostart,
             version, open_downloads, step_aside, set_wallpaper, full_screen,
             keep_awake
         ])
