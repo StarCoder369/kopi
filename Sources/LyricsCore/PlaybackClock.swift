@@ -30,3 +30,21 @@ public struct PlaybackClock: Sendable {
         return drift
     }
 }
+
+/// How long to wait for a player that has stopped answering before giving up on it.
+public struct Patience: Sendable {
+    private let seconds: Double
+    private var since: Date?
+
+    public init(seconds: Double) { self.seconds = seconds }
+
+    /// True while a silence that began at the first of these calls is still short.
+    public mutating func keepWaiting(at date: Date) -> Bool {
+        let began = since ?? date
+        since = began
+        return date.timeIntervalSince(began) < seconds
+    }
+
+    /// The player answered, so the next silence is timed afresh.
+    public mutating func answered() { since = nil }
+}

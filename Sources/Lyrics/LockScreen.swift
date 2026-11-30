@@ -15,6 +15,11 @@ final class LockScreen {
     private let model: AppModel
     private var panels: [NSPanel] = []
     private var buttons: [NSPanel] = []
+    /// Each lyrics window and the display it has to fill.
+    private var covers: [(panel: NSPanel, display: NSNumber?)] = []
+    private var resizes = 0
+    /// Whether the windows have already been made again during this lock.
+    private var remade = false
     private var watch: Timer?
     /// The buttons stay up until this moment even with the pointer elsewhere.
     private var keepUntil = Date.distantPast
@@ -68,6 +73,7 @@ final class LockScreen {
     private func changed(_ locked: Bool) {
         isLocked = locked
         model.isLocked = locked
+        remade = false
         // Hiding from the lock screen button lasts for that lock only.
         if locked { UserDefaults.standard.set(true, forKey: "lockShown") }
         SyncLog.write("lock screen: \(locked ? "locked" : "unlocked") enabled=\(Self.isEnabled)")
@@ -85,6 +91,8 @@ final class LockScreen {
             // The whole screen. The picture itself leaves the clock and password field clear.
             let full = screen.frame
             panel.setFrame(full, display: true)
+            covers.append((panel, Self.number(of: screen)))
+            SyncLog.write("lock screen: screen \(full) scale \(screen.backingScaleFactor)")
             let button = Self.makeButton(model: model)
             // Tall enough for the open list. Its empty parts let clicks through.
             let size = LockButtons.size
@@ -97,6 +105,18 @@ final class LockScreen {
                 panels.append(window)
             }
             buttons.append(button)
+            Self.measure(panel, "placed")
+            // Again once macOS has settled the window. If it still shows another size, so that the
+            // wallpaper is round it, the windows are made afresh, once.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(0.7))
+                guard let self, self.covers.contains(where: { $0.panel === panel }),
+                      let shown = Self.measure(panel, "settled"), shown != panel.frame.size, !self.remade else { return }
+                self.remade = true
+                SyncLog.write("lock screen: shown at the wrong size, making the windows again")
+                self.hide()
+                self.show()
+            }
         }
         // Shown for a few seconds at first, then whenever the pointer comes near.
         keepUntil = Date().addingTimeInterval(5)
@@ -121,6 +141,8 @@ final class LockScreen {
         for panel in panels { panel.close() }
         panels = []
         buttons = []
+        covers = []
+        resizes = 0
         // The space must not outlive the lock: left behind above everything, it disturbs
         // Mission Control after unlocking.
         space?.remove()
@@ -142,7 +164,36 @@ final class LockScreen {
         return min(events.min() ?? .infinity, Date().timeIntervalSince(pointerMoved))
     }
 
+    private static func number(of screen: NSScreen) -> NSNumber? {
+        screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+    }
+
+    /// The size kopi asked for, the size of what it draws, and the size the window server shows.
+    @discardableResult
+    private static func measure(_ panel: NSPanel, _ moment: String) -> CGSize? {
+        let listed = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(panel.windowNumber)) as? [[String: Any]]
+        let bounds = (listed?.first?[kCGWindowBounds as String] as? NSDictionary)
+            .flatMap { CGRect(dictionaryRepresentation: $0) }
+        SyncLog.write("lock screen: \(moment), window \(panel.frame.size), content \(panel.contentView?.frame.size ?? .zero), "
+                      + "shown \(bounds.map { "\($0.size)" } ?? "unknown")")
+        return bounds?.size
+    }
+
+    /// Keeps each lyrics window the size of its display, so the wallpaper cannot show around it if the
+    /// two ever differ. Not seen to happen. Limited, in case macOS refuses a size.
+    private func fill() {
+        for cover in covers {
+            guard resizes < 20,
+                  let screen = NSScreen.screens.first(where: { Self.number(of: $0) == cover.display }),
+                  cover.panel.frame != screen.frame else { continue }
+            resizes += 1
+            SyncLog.write("lock screen: window was \(cover.panel.frame), screen is \(screen.frame), resizing")
+            cover.panel.setFrame(screen.frame, display: true)
+        }
+    }
+
     private func watchInput() {
+        fill()
         let still = idle()
         // Nothing touched since the lock settled, or left alone again for a moment.
         let untouched = Date().addingTimeInterval(-still) < lockedAt.addingTimeInterval(Self.settling)
@@ -177,13 +228,20 @@ final class LockScreen {
     private static func makePanel(model: AppModel) -> NSPanel {
         let panel = NSPanel.seeThrough(NSHostingView(rootView: LockStage(model: model)))
         panel.ignoresMouseEvents = true
-        panel.canBecomeVisibleWithoutLogin = true
+        prepare(panel)
         return panel
+    }
+
+    private static func prepare(_ panel: NSPanel) {
+        panel.canBecomeVisibleWithoutLogin = true
+        // macOS opens a panel by growing it from nine tenths of its size. Moved to the lock screen's
+        // space in the middle of that, it can stay small, with the wallpaper round it.
+        panel.animationBehavior = .none
     }
 
     private static func makeButton(model: AppModel) -> NSPanel {
         let panel = NSPanel.seeThrough(FirstClickView(rootView: LockButtons(model: model)))
-        panel.canBecomeVisibleWithoutLogin = true
+        prepare(panel)
         return panel
     }
 
@@ -219,6 +277,7 @@ struct LockStage: View {
                 // Lyrics stay in the middle, below the clock; a style that is a whole picture fills
                 // the screen.
                 LiveStage(model: model, overlay: true, onLockScreen: true, resting: !visible)
+                    .environment(\.underLockClock, true)
                     .frame(width: space.size.width, height: space.size.height * (paintsAll ? 1 : 0.62))
                     // Older lines fade out at the top of their band rather than being cut off.
                     .mask(LinearGradient(stops: [.init(color: paintsAll ? .black : .clear, location: 0),

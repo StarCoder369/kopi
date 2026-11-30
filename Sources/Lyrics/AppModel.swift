@@ -197,6 +197,8 @@ final class AppModel: ObservableObject {
 
     private func apply(_ state: PlayerState) {
         switch state {
+        case .unanswered:
+            break
         case .idle:
             clear(to: .idle)
         case .denied(let player):

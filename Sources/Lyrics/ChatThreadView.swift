@@ -402,9 +402,6 @@ struct ChatThreadView: View {
                     MovingMap(scene: scene, journey: journey,
                               time: min(time, journey.start + journey.duration + 1.5), punch: punch)
                         .equatable()
-                        // Tilted like a camera looking ahead, scaled to cover the corners.
-                        .rotation3DEffect(.degrees(16), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
-                        .scaleEffect(1.13)
                 } else {
                     LinearGradient(colors: [Color(white: 0.24), Color(white: 0.16)],
                                    startPoint: .top, endPoint: .bottom)

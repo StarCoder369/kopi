@@ -16,10 +16,11 @@ struct MapScene {
         let end = CLLocationCoordinate2D(latitude: place.latitude + 0.0035, longitude: place.longitude + 0.007)
 
         let options = MKMapSnapshotter.Options()
-        options.region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: (start.latitude + end.latitude) / 2,
-                                           longitude: (start.longitude + end.longitude) / 2),
-            latitudinalMeters: 1500, longitudinalMeters: 2100)
+        options.camera = MKMapCamera(
+            lookingAtCenter: CLLocationCoordinate2D(latitude: (start.latitude + end.latitude) / 2,
+                                                    longitude: (start.longitude + end.longitude) / 2),
+            fromDistance: 2000, pitch: 45, heading: 0)
+        options.preferredConfiguration = MKStandardMapConfiguration(elevationStyle: .realistic, emphasisStyle: .default)
         options.size = size
         options.appearance = NSAppearance(named: .darkAqua)
         guard let snapshot = try? await MKMapSnapshotter(options: options).start() else { return nil }
@@ -43,6 +44,26 @@ struct MapScene {
     }
 }
 
+/// Marks shared by the map cards and the walk.
+enum MapMark {
+    static let blue = Color(red: 0.16, green: 0.55, blue: 1)
+    /// The darker rim of the route.
+    static let edge = Color(red: 0.03, green: 0.27, blue: 0.62)
+
+    /// A soft blue glow with a faint ring, lying flat on the ground round the location dot.
+    static func halo(_ context: inout GraphicsContext, at point: CGPoint, radius: Double) {
+        var flat = context
+        flat.translateBy(x: point.x, y: point.y)
+        flat.scaleBy(x: 1, y: 0.72)
+        func circle(_ r: Double) -> Path { Path(ellipseIn: CGRect(x: -r, y: -r, width: r * 2, height: r * 2)) }
+        flat.fill(circle(radius), with: .radialGradient(
+            Gradient(stops: [.init(color: blue.opacity(0.5), location: 0.18), .init(color: blue.opacity(0.22), location: 0.72),
+                             .init(color: blue.opacity(0), location: 1)]),
+            center: .zero, startRadius: 0, endRadius: radius))
+        flat.stroke(circle(radius * 0.62), with: .color(blue.opacity(0.45)), lineWidth: max(1, radius * 0.025))
+    }
+}
+
 /// One frame of a journey: the route ahead, and the location dot hopping along it to the pin.
 struct MovingMap: View, Equatable {
     var scene: MapScene
@@ -63,7 +84,7 @@ struct MovingMap: View, Equatable {
             guard let head = walked.last, let first = scene.route.first, let last = scene.route.last else { return }
 
             // A slow push in that leans toward the traveller.
-            let zoom = size.width / MapScene.size.width * (1.45 + 0.3 * progress)
+            let zoom = size.width / MapScene.size.width * (1.7 + 0.35 * progress)
             let middle = CGPoint(x: (first.x + last.x) / 2, y: (first.y + last.y) / 2)
             var focus = CGPoint(x: middle.x + (head.x - middle.x) * 0.45,
                                 y: middle.y + (head.y - middle.y) * 0.45)
@@ -97,6 +118,8 @@ struct MovingMap: View, Equatable {
             glow.addFilter(.blur(radius: width))
             glow.stroke(line, with: .color(blue),
                         style: StrokeStyle(lineWidth: width * 1.6, lineCap: .round, lineJoin: .round))
+            context.stroke(line, with: .color(MapMark.edge),
+                           style: StrokeStyle(lineWidth: width * 1.45, lineCap: .round, lineJoin: .round))
             context.stroke(line, with: .color(blue),
                            style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
 
@@ -114,6 +137,7 @@ struct MovingMap: View, Equatable {
             // The location dot: blue with a white rim, swelling and ringing with each hop.
             let here = screen(head)
             let swell = 1 + 0.28 * kick * punch
+            MapMark.halo(&context, at: here, radius: r * 3.6)
             context.fill(circle(here, r * (1.4 + 1.9 * (1 - kick))), with: .color(blue.opacity(0.4 * kick)))
             var shadow = context
             shadow.addFilter(.shadow(color: .black.opacity(0.45), radius: r * 0.5))

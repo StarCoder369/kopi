@@ -102,7 +102,19 @@ public enum Flight {
         return (words, times)
     }
 
-    /// When the camera gets to each stop. It sets off as the phrase begins and lands `lag` later.
+    /// The camera sets off this long before a phrase is sung.
+    public static let lead = 0.3
+
+    /// How long a move takes: unhurried on calm songs, quicker on intense ones.
+    public static func travel(energy: Double) -> Double { 1.35 - 0.35 * energy }
+
+    /// A long, soft start and a long, soft landing: no speed, pull or jolt at either end.
+    public static func ease(_ t: Double) -> Double {
+        let p = min(1, max(0, t))
+        return p * p * p * p * (35 + p * (-84 + p * (70 - 20 * p)))
+    }
+
+    /// When the camera gets to each stop, `lag` after its phrase begins.
     public static func arrivals(_ starts: [Double], lag: Double = Flight.lag) -> [Double] {
         var last = -Double.infinity
         return starts.map { start in
@@ -127,8 +139,7 @@ public enum Flight {
         let index = max(0, low - 1)
         let begin = departure(index), length = max(0.001, arrivals[index] - begin)
         let p = min(1, max(0, (time - begin) / length))
-        // Starts and lands with no speed and no jolt.
-        let eased = p * p * p * (p * (p * 6 - 15) + 10)
+        let eased = ease(p)
         // While resting on a phrase the camera keeps pushing in, until it leaves again.
         func push(_ i: Int) -> Double { min(1.1, max(0, time - arrivals[i]) * 0.4) * (0.4 + 0.6 * energy) }
         var to = pose(index, time: time, energy: energy)

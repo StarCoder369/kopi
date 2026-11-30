@@ -23,6 +23,8 @@ enum PlayerState: Sendable {
     case playing(Playback)
     case idle
     case denied(Player)
+    /// The followed player is too busy to answer. What is on screen still stands.
+    case unanswered
 }
 
 enum PlayerCommand: String, Sendable {
@@ -30,24 +32,32 @@ enum PlayerCommand: String, Sendable {
 }
 
 private struct EventError: Error { var code: Int }
+/// The Apple event error for a reply that never came.
+private let errAETimeout = -1712
 
 /// Asks Spotify and Music what they are playing, using Apple events.
 /// An actor, so the waiting happens off the main thread and animation never stalls.
 actor PlayerBridge {
     private var cache: [Player: Track] = [:]
+    /// The player last read from, and how long it may stay silent before it counts as gone.
+    private var followed: Player?
+    private var patience = Patience(seconds: 10)
 
     /// Prefers whichever player is playing, and Spotify if both are.
     func read() -> PlayerState {
         var paused: Playback?
         var denied: Player?
+        var stalled = false
         for player in Player.allCases {
             // Sending an event to a closed app could launch it.
             guard !NSRunningApplication.runningApplications(withBundleIdentifier: player.bundleID).isEmpty
             else { continue }
             do {
                 let playback = try playback(of: player)
-                if playback.isPlaying { return .playing(playback) }
+                if playback.isPlaying { return answer(player, playback) }
                 paused = paused ?? playback
+            } catch let error as EventError where error.code == errAETimeout {
+                if player == followed { stalled = true }
             } catch let error as EventError where error.code == -1743 {
                 // Automation access has not been allowed.
                 denied = player
@@ -55,9 +65,19 @@ actor PlayerBridge {
                 continue
             }
         }
-        if let paused { return .playing(paused) }
+        // A short stall is waited out rather than clearing the lyrics or switching players.
+        if stalled, patience.keepWaiting(at: Date()) { return .unanswered }
+        if let paused, let player = Player.allCases.first(where: { paused.track.id.hasPrefix($0.rawValue) }) {
+            return answer(player, paused)
+        }
         if let denied { return .denied(denied) }
         return .idle
+    }
+
+    private func answer(_ player: Player, _ playback: Playback) -> PlayerState {
+        followed = player
+        patience.answered()
+        return .playing(playback)
     }
 
     /// Play, pause or skip. Only ever called from a button press.

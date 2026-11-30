@@ -10,6 +10,8 @@ struct WalkMap: @unchecked Sendable {
     var image: CGImage
     /// The walk from south to north in the picture's coordinates, origin top left.
     var route: [CGPoint]
+    /// False for the stand-in grid, which is drawn flat.
+    var tilted = true
 
     /// Stands in while the real map is unavailable: a plain street grid, so the walk still plays.
     @MainActor
@@ -31,7 +33,8 @@ struct WalkMap: @unchecked Sendable {
         let image = drawing.cgImage(forProposedRect: &whole, context: nil, hints: nil)!
         // Up the grid, with a couple of small jogs.
         let cells: [(CGFloat, CGFloat)] = [(12, 18), (12, 15), (13, 15), (13, 11), (12, 11), (12, 8), (13, 8), (13, 6)]
-        return WalkMap(image: image, route: cells.map { CGPoint(x: $0.0 * side / 24, y: $0.1 * side / 24) })
+        return WalkMap(image: image, route: cells.map { CGPoint(x: $0.0 * side / 24, y: $0.1 * side / 24) },
+                       tilted: false)
     }()
 
     @MainActor
@@ -42,10 +45,11 @@ struct WalkMap: @unchecked Sendable {
         let from = spot(-0.003, -0.0005), to = spot(0.003, 0.0005)
 
         let options = MKMapSnapshotter.Options()
-        options.region = MKCoordinateRegion(center: spot(0, 0), latitudinalMeters: 1300, longitudinalMeters: 1300)
+        // Looking north and down at a slant, so buildings stand up.
+        options.camera = MKMapCamera(lookingAtCenter: spot(0, 0), fromDistance: 2100, pitch: 45, heading: 0)
         options.size = CGSize(width: side, height: side)
         options.appearance = NSAppearance(named: .darkAqua)
-        let style = MKStandardMapConfiguration(emphasisStyle: .muted)
+        let style = MKStandardMapConfiguration(elevationStyle: .realistic, emphasisStyle: .default)
         style.pointOfInterestFilter = .excludingAll
         options.preferredConfiguration = style
         let snapshot: MKMapSnapshotter.Snapshot
@@ -104,7 +108,7 @@ final class WalkMaps: ObservableObject {
     }
 
     private nonisolated static let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("local.lyrics.overlay/walks-north", isDirectory: true)
+        .appendingPathComponent("local.lyrics.overlay/walks-tilted", isDirectory: true)
 
     /// The picture redrawn in the screen's own pixel format, so showing it converts nothing.
     nonisolated static func ready(_ image: CGImage) -> CGImage {
@@ -183,6 +187,18 @@ final class WalkMaps: ObservableObject {
     }
 }
 
+private struct UnderLockClock: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True where the lock screen draws its clock above a style and its hint below.
+    var underLockClock: Bool {
+        get { self[UnderLockClock.self] }
+        set { self[UnderLockClock.self] = newValue }
+    }
+}
+
 /// Curves from 0 to 1; input outside that range is held at the ends.
 private enum Ease {
     /// Slow to start and slow to stop.
@@ -203,6 +219,7 @@ private enum Ease {
 struct MapWalkView: View {
     var input: SceneInput
     @ObservedObject private var store = WalkMaps.shared
+    @Environment(\.underLockClock) private var underClock
 
     private var place: Place? {
         input.timeline.bubbles.lazy.compactMap(\.place).first ?? Places.opening
@@ -307,9 +324,11 @@ struct MapWalkView: View {
             focus.x += p.x * weight
             focus.y += p.y * weight
         }
-        let zoom = max(size.width, size.height) / 620
+        let zoom = max(size.width, size.height) / 500
+        // The picture is already tilted; the stand-in grid is flat and gets squeezed instead.
+        let squeeze = map.tilted ? 1 : 0.74
         var camera = CGAffineTransform(translationX: size.width / 2, y: size.height * 0.66)
-        camera = camera.scaledBy(x: zoom, y: zoom * 0.74)
+        camera = camera.scaledBy(x: zoom, y: zoom * squeeze)
         camera = camera.translatedBy(x: -focus.x, y: -focus.y)
         // Each new walk fades in, so the move back to the start is never seen as a leap.
         let arriving = Ease.out((input.time + Pop.lead - lines[first][0].start) / 0.9)
@@ -333,6 +352,7 @@ struct MapWalkView: View {
         // The way already walked.
         var trail = Path()
         trail.addLines((0...80).map { along(progress * Double($0) / 80) })
+        ground.stroke(trail, with: .color(MapMark.edge), style: StrokeStyle(lineWidth: 14, lineCap: .round, lineJoin: .round))
         ground.stroke(trail, with: .color(blue), style: style)
 
         // Haze toward the top, where the map runs into the distance.
@@ -367,6 +387,7 @@ struct MapWalkView: View {
         // The location dot, with one soft ring as each line begins.
         let dot = here.applying(camera)
         let ring = Ease.out(since / 1.2)
+        MapMark.halo(&context, at: dot, radius: unit * 6.5)
         func circle(_ r: Double) -> Path {
             Path(ellipseIn: CGRect(x: dot.x - r, y: dot.y - r * 0.82, width: r * 2, height: r * 1.64))
         }
@@ -378,7 +399,9 @@ struct MapWalkView: View {
 
         let label = context.resolve(Text(name).font(.system(size: unit * 1.5, weight: .semibold))
             .foregroundColor(.white.opacity(0.8)))
-        context.draw(label, at: CGPoint(x: size.width / 2, y: size.height - unit * 4))
+        context.draw(label, // On the lock screen the hint has the bottom edge.
+                     at: CGPoint(x: size.width / 2,
+                                 y: underClock ? size.height * 0.9 : size.height - unit * 4))
     }
 
     /// A line's card, planted above `spot`. It is laid out for the whole line from the start, so
@@ -409,7 +432,8 @@ struct MapWalkView: View {
         let wide = (widths.max() ?? 0) + unit * 4, high = tall * Double(rows.count) + unit * 2.4
         // Held inside the screen, whatever the map is doing.
         let middle = min(size.width - wide / 2 - unit * 2, max(wide / 2 + unit * 2, spot.x))
-        let top = max(unit * 3, spot.y - unit * 6 - high)
+        // Wide screens zoom further in, which would carry the card up into the lock screen's clock.
+        let top = max(underClock ? size.height * 0.24 : unit * 3, spot.y - unit * 6 - high)
         let box = CGRect(x: middle - wide / 2, y: top, width: wide, height: high)
         var layer = context
         layer.opacity = context.opacity * strength

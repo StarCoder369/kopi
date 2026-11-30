@@ -302,6 +302,20 @@ for frame in 1...Int((clock0 + 2) * 240) {
     previous = next
 }
 // At 240 samples a second, even the fastest whip moves well under this per sample.
+let real = Flight.arrivals(grouped.times, lag: Flight.travel(energy: 1) - Flight.lead)
+var easedStep = 0.0
+var easedLast = Flight.camera(at: 0, arrivals: real, travel: Flight.travel(energy: 1), energy: 1).position
+for frame in 1...Int((clock0 + 2) * 240) {
+    let next = Flight.camera(at: Double(frame) / 240, arrivals: real, travel: Flight.travel(energy: 1), energy: 1).position
+    easedStep = max(easedStep, ((next.x - easedLast.x) * (next.x - easedLast.x) + (next.y - easedLast.y) * (next.y - easedLast.y)
+                      + (next.z - easedLast.z) * (next.z - easedLast.z)).squareRoot())
+    easedLast = next
+}
+check(easedStep < 0.6, "the eased camera never jumps (step \(String(format: "%.2f", easedStep)))")
+let still = Flight.camera(at: times[3] - Flight.lead - 0.05, arrivals: Flight.arrivals(sungTimes, lag: 0.7), travel: 1, energy: 0)
+let leaving = Flight.camera(at: times[3] - 0.05, arrivals: Flight.arrivals(sungTimes, lag: 0.7), travel: 1, energy: 0)
+check(Flight.ease(0) == 0 && Flight.ease(1) == 1 && Flight.ease(0.5) == 0.5 && still.target != leaving.target,
+      "the camera sets off before the word")
 check(zip(unevenArrivals, grouped.times).allSatisfy { $0 - $1 <= Flight.lag + 0.01 }, "camera never falls behind")
 check((1...6).map { Flight.move(into: $0) } == [.right, .drop, .deeper, .drop, .left, .deeper]
       && Flight.station(2).point.y > Flight.station(1).point.y, "moves go across, down and deeper")
@@ -335,6 +349,13 @@ let elsewhere = String(decoding: published, as: UTF8.self).replacingOccurrences(
 check(Release.read(Data(elsewhere.utf8)) == nil
       && Release.read(Data(String(decoding: published, as: UTF8.self).replacingOccurrences(of: "digest", with: "x").utf8)) == nil,
       "releases from elsewhere or without a checksum refused")
+
+var patience = Patience(seconds: 10)
+let began = Date(timeIntervalSince1970: 0)
+check(patience.keepWaiting(at: began) && patience.keepWaiting(at: began + 9), "a short player silence is waited out")
+check(!patience.keepWaiting(at: began + 10), "a long player silence is given up on")
+patience.answered()
+check(patience.keepWaiting(at: began + 60), "an answer starts the wait afresh")
 
 // Optional network check: LyricsChecks <title> <artist> <seconds> [spotify id]. Prints no lyrics.
 let args = Array(CommandLine.arguments.dropFirst())

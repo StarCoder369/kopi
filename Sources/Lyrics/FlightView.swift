@@ -21,9 +21,9 @@ struct FlightView: View {
     private func stage(_ now: Int, size: CGSize) -> some View {
         // No beat shoves here: a jump on each hit reads as a glitch.
         let stops = Flight.stops(input.words.words.map(\.start))
-        // The camera sets off as a phrase begins, following its first word.
-        let travel = 0.95 - 0.3 * input.punch
-        let arrivals = Flight.arrivals(stops.times, lag: travel)
+        // The camera sets off just before a phrase begins and settles on it as it is sung.
+        let travel = Flight.travel(energy: input.punch)
+        let arrivals = Flight.arrivals(stops.times, lag: travel - Flight.lead)
         let camera = Flight.camera(at: input.time + Pop.lead, arrivals: arrivals, travel: travel, energy: input.punch)
         let half: Double = min(size.height / 2, size.width / 3)
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
@@ -69,8 +69,8 @@ struct FlightView: View {
 
         // Each word springs into its place from a different side, overshooting a touch.
         let age: Double = input.time + Pop.lead - word.start
-        let p: Double = min(1, max(0, age / (0.5 - 0.18 * input.punch)))
-        let back: Double = 1.3
+        let p: Double = min(1, max(0, age / (0.68 - 0.2 * input.punch)))
+        let back: Double = 0.8
         let spring: Double = 1 + (back + 1) * pow(p - 1, 3) + back * pow(p - 1, 2)
         let rest: Double = 1 - spring
         let entry = (index + stop) % 4
@@ -97,7 +97,7 @@ struct FlightView: View {
             let move = Flight.move(into: stop)
             let from = Flight.station(stop - 1).point
             let ahead = min(1, flight * 1.12)
-            let glide = ahead * ahead * ahead * (ahead * (ahead * 6 - 15) + 10)
+            let glide = Flight.ease(ahead)
             var progress = glide
             if move == .drop {
                 // Gathers speed like something falling, then settles with one small bounce.

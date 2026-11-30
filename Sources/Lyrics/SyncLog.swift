@@ -4,6 +4,8 @@ import Foundation
 /// Restarted at each launch: ~/Library/Logs/Kopi-sync.log
 enum SyncLog {
     private static let handle: FileHandle? = {
+        // A picture or film run must not replace the running app's log.
+        if CommandLine.arguments.contains(where: { $0 == "--snapshot" || $0 == "--film" }) { return nil }
         let url = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Logs/Kopi-sync.log")
         FileManager.default.createFile(atPath: url.path, contents: nil)
