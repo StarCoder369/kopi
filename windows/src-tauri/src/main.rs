@@ -381,6 +381,7 @@ fn step_aside(app: AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.minimize();
         let _ = app.emit_to("overlay", "browsing", false);
+        let _ = app.emit("covering", false);
     }
 }
 
@@ -417,6 +418,20 @@ fn is_foreground(window: &WebviewWindow) -> bool {
 #[cfg(not(windows))]
 fn is_foreground(window: &WebviewWindow) -> bool {
     window.is_focused().unwrap_or(false)
+}
+
+/// Whether the app window is on the display that shows the lyrics. Says yes if Windows cannot tell,
+/// so the lyrics never cover the window.
+fn on_lyrics_display(app: &AppHandle) -> bool {
+    let Some(window) = app.get_webview_window("main") else { return false };
+    let lyrics = match chosen_monitor(app) {
+        Ok(Some(monitor)) => Some(monitor),
+        _ => app.primary_monitor().ok().flatten(),
+    };
+    match (window.current_monitor(), lyrics) {
+        (Ok(Some(here)), Some(lyrics)) => here.position() == lyrics.position(),
+        _ => true,
+    }
 }
 
 /// Brings up the app window, making it first if it was closed. A closed window is thrown away, so
@@ -469,6 +484,7 @@ fn main() {
             // Closing the app window leaves kopi running in the tray, through the lyrics window.
             if let WindowEvent::Destroyed = event {
                 let _ = window.app_handle().emit_to("overlay", "browsing", false);
+                let _ = window.app_handle().emit("covering", false);
                 // It may have closed while recording a shortcut, with the shortcuts taken off.
                 let _ = window.app_handle().emit_to("overlay", "shortcuts", ());
             }
@@ -484,9 +500,11 @@ fn main() {
             std::thread::spawn(move || {
                 for check in 1u32.. {
                     std::thread::sleep(FRONT_CHECK);
-                    // The lyrics step aside while the app window is being used, so they never
-                    // cover it. Said every time, so the overlay cannot miss it.
-                    let _ = watched.emit_to("overlay", "browsing", app_in_front(&watched));
+                    // The lyrics step aside while the app window is being used on their display,
+                    // so they never cover it. Said every time, so no window can miss it.
+                    let front = app_in_front(&watched);
+                    let _ = watched.emit_to("overlay", "browsing", front);
+                    let _ = watched.emit("covering", front && on_lyrics_display(&watched));
                     // Displays are unplugged and resized, and the taskbar moves, with no event to
                     // say so. A display caught mid-change is tried again at the next check.
                     if check % CHECKS_PER_PLACEMENT == 0 {

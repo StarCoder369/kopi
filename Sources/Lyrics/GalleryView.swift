@@ -149,7 +149,7 @@ struct GalleryView: View {
                 .allowsHitTesting(false)
             VStack(spacing: 10) {
                 topRow
-                if model.isPlaying, !model.isDemo, !hidden, mode == DisplayMode.overlay.rawValue { steppedAside }
+                if model.coversLyrics, model.isPlaying, !model.isDemo, !hidden, mode == DisplayMode.overlay.rawValue { steppedAside }
                 Spacer(minLength: 0)
                 dock
                 nowPlaying

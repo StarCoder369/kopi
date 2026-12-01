@@ -25,22 +25,15 @@ struct ThemeScene: View {
     }
 
     var body: some View {
-        let presence = timeline.presence(at: time + Pop.lead)
+        // A style stays for the whole song, pauses included. Only Messages clears.
         ZStack {
-            // Nothing is drawn while a style is gone. Map walk stays, so its map keeps loading.
-            if presence <= 0, theme != .walk {
-                Color.clear
-            } else {
-                if darken, theme.wantsDarkStage {
-                    Color.black.opacity(0.84)
-                }
-                // Drawn on the graphics chip, which handles big moving lettering far better than the processor.
-                if reduceMotion || forceStill { StillLyrics(input: input) }
-                else if theme.drawsOnGPU { scene.drawingGroup() } else { scene }
+            if darken, theme.wantsDarkStage {
+                Color.black.opacity(0.84)
             }
+            // Drawn on the graphics chip, which handles big moving lettering far better than the processor.
+            if reduceMotion || forceStill { StillLyrics(input: input) }
+            else if theme.drawsOnGPU { scene.drawingGroup() } else { scene }
         }
-        // Every style leaves the screen through a long blank pause.
-        .opacity(presence)
     }
 
     @ViewBuilder

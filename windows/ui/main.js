@@ -23,6 +23,8 @@ let settings = read();
 let music;
 /** True while the app window is in front. */
 let browsing = false;
+/** True while it is in front on the display that shows the lyrics. */
+let covering = false;
 
 /** True in the lyrics window, which shows the same lyrics in a window of its own. */
 const windowed = document.body.dataset.window !== undefined;
@@ -36,6 +38,7 @@ if (app) {
   await app.event.listen('movement', () => music.weigh());
   await app.event.listen('beat', () => beat.land());
   await app.event.listen('browsing', ({ payload }) => { browsing = payload === true; });
+  await app.event.listen('covering', ({ payload }) => { covering = payload === true; });
   if (!windowed) {
   // The tray menu and the keyboard shortcuts act through this window, which is always running.
   await app.event.listen('action', ({ payload }) => {
@@ -184,7 +187,7 @@ function draw() {
   // The window shows the lyrics itself, so the desktop stays clear.
   const elsewhere = !windowed && app && settings.mode === 'window';
   // A status message goes away after a few seconds, so nothing sits on the desktop.
-  const aside = windowed ? false : browsing;
+  const aside = windowed ? false : covering;
   let message = settings.shown && !aside && !elsewhere && music.sinceMessage() < 6 ? state.message : '';
   // The lyrics window is never just black: with nothing to show it says why.
   if (windowed && !state.lyrics) message = state.message || 'Play a song in Spotify or Apple Music';

@@ -1,4 +1,4 @@
-// Constellation: each sung word becomes a star; lines join them until the sky clears.
+// Constellation: each sung word becomes a star; lines join them, and the sky stays until the next section.
 import { LEAD, lastStarted } from '../core/timeline.js';
 import { noise, pop, bounce } from '../core/effects.js';
 import { FONT, clamp, hsl } from './common.js';

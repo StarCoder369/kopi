@@ -1,7 +1,7 @@
 import SwiftUI
 import LyricsCore
 
-/// Each sung word becomes a star; lines join them until the sky clears.
+/// Each sung word becomes a star; lines join them, and the sky stays until the next section.
 struct ConstellationView: View {
     var words: WordTrack
     var accent: Color
@@ -17,11 +17,9 @@ struct ConstellationView: View {
             let sky = words.stars[...now].filter { $0.section == current.section }
             let age = time + Pop.lead - current.word.start
             let beat = (heard ?? Beat.pulse(at: time, tempo: tempo)) * punch
-            let fade = max(0, min(1, 1 - (time - current.word.end - 3) / 1.2))
             let unit = min(size.width, size.height * 1.6) / 1000
 
             // A dark patch so thin lines read over any desktop.
-            context.opacity = fade
             // An oval that has faded out before it reaches any edge.
             var patch = context
             patch.translateBy(x: size.width / 2, y: size.height / 2)
@@ -77,7 +75,7 @@ struct ConstellationView: View {
                         .font((Style.font == .system ? .rounded : Style.font).font(76 * unit * pop.scale, .bold))
                         .foregroundColor(.white))
                     var label = context
-                    label.opacity = fade * pop.opacity
+                    label.opacity = pop.opacity
                     label.addFilter(.shadow(color: .black, radius: 6 * unit))
                     label.draw(word, at: CGPoint(x: p.x, y: p.y + (66 + pop.drop * 40) * unit))
                 } else {

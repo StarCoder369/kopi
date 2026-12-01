@@ -31,6 +31,8 @@ final class AppModel: ObservableObject {
     @Published var isTapping = false
     /// True while the Kopi window is in front.
     @Published var isBrowsing = false
+    /// True when that window is in front on the display that shows the lyrics, so they step aside.
+    @Published var coversLyrics = false
     /// True when the Kopi window cannot be seen, so its previews can rest.
     @Published var windowUnseen = false
     /// True while the screen is locked: nothing on the desktop can be seen.

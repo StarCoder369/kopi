@@ -37,7 +37,7 @@ struct LotusRiverView: View {
     }
 
     private func draw(_ context: inout GraphicsContext, _ size: CGSize) {
-        guard input.words.index(at: input.time + Pop.lead) != nil else { return }
+        // The river is there from the first moment; words surface on it once sung.
         let w = size.width, h = size.height
         let stream = Stream(width: w, height: h)
         let unit = min(w, h * 1.6) / 100

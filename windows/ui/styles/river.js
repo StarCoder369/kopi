@@ -1,6 +1,6 @@
 // Lotus river: each word surfaces on its own lotus leaf, a line at a time floats off downstream, and
 // a small pale frog hops along after the words. Translated from LotusRiver.swift.
-import { LEAD, lastStarted } from '../core/timeline.js';
+import { LEAD } from '../core/timeline.js';
 import { noise } from '../core/effects.js';
 import { clamp, FONT, FONTS } from './common.js';
 
@@ -135,7 +135,6 @@ function frog(c, x, y, s, stretch) {
 export function river(c, frame) {
   const { width, height, onDesktop, time, track } = frame;
   if (!onDesktop) { painting(c, frame); return; }
-  if (lastStarted(track.words, time + LEAD) < 0) return;
   // Over the desktop the painting is a framed picture, leaving the rest of the screen in use.
   const w = Math.min(width * 0.62, height * 1.35), h = Math.min(height * 0.66, w * 0.64);
   c.save();
@@ -155,7 +154,6 @@ export function river(c, frame) {
 
 function painting(c, { track, time, width: w, height: h, punch, beat = 0, onDesktop }) {
   const clock = time + LEAD;
-  if (lastStarted(track.words, clock) < 0) return;
   const unit = Math.min(w, h * 1.6) / 100;
   const middle = x => h * (0.56 + 0.085 * Math.sin(x / w * 4.6 + 0.7) + 0.03 * Math.sin(x / w * 10.5));
   const halfAt = x => h * (0.27 + 0.045 * Math.sin(x / w * 3.1 + 2.2));
@@ -216,108 +214,112 @@ function painting(c, { track, time, width: w, height: h, punch, beat = 0, onDesk
     else leaf(c, x, y, unit * (2 + 2.4 * noise(i * 37)), 0.62, turn, paint(DEEP, 0.55), 9, i);
   }
 
-  // The words: a line, split if it is too long for the river.
-  const size = unit * 4.3;
-  const font = FONT === FONTS.system[1] ? FONTS.serif[1] : FONT;
-  c.letterSpacing = '0px';
-  c.font = `600 ${size}px ${font}`;
-  const padWidth = word => Math.max(unit * 12, c.measureText(word.text).width + unit * 5);
-  const rafts = line => {
-    let first = track.bubbles.slice(0, line).reduce((sum, b) => sum + b.words.length, 0);
-    const result = [];
-    let group = [], taken = 0;
-    for (const word of track.bubbles[line].words) {
-      const wide = padWidth(word) * 0.94;
-      if (group.length && (group.length === ABOARD || taken + wide > w * ROOM)) {
-        result.push({ words: group, first });
-        first += group.length;
-        group = [];
-        taken = 0;
-      }
-      group.push(word);
-      taken += wide;
-    }
-    if (group.length) result.push({ words: group, first });
-    return result;
-  };
-  let line = track.bubbles.length - 1;
-  while (line >= 0 && track.bubbles[line].words[0].start > clock) line -= 1;
-  if (line < 0) return;
-  const here = rafts(line);
-  let place = here.length - 1;
-  while (place >= 0 && here[place].words[0].start > clock) place -= 1;
-  if (place < 0) return;
-  const raft = here[place];
-  const before = place > 0 ? here[place - 1] : line > 0 ? rafts(line - 1).at(-1) : null;
-
-  const float = (group, strength, carried) => {
+  // The river is there from the first moment; words surface on it once sung.
+  const words = () => {
+    // The words: a line, split if it is too long for the river.
+    const size = unit * 4.3;
+    const font = FONT === FONTS.system[1] ? FONTS.serif[1] : FONT;
+    c.letterSpacing = '0px';
     c.font = `600 ${size}px ${font}`;
-    const widths = group.words.map(padWidth);
-    const total = widths.reduce((sum, v) => sum + v * 0.94, 0);
-    const drift = Math.min(unit * 7, Math.max(0, clock - group.words[0].start) * unit * 0.6);
-    let x = w * 0.5 - total / 2 - drift - carried;
-    return group.words.map((word, offset) => {
-      const index = group.first + offset, centre = x + widths[offset] * 0.47;
-      x += widths[offset] * 0.94;
-      const y = middle(centre) + Math.sin(time * 0.9 + index * 1.7) * unit * 0.6 + (offset % 2 === 0 ? -1 : 1) * unit * 3.2;
-      const age = clock - word.start;
-      if (age < 0 || strength <= 0) return { x: centre, y };
-      const arrive = 1 - (1 - Math.min(1, age / 0.6)) ** 3;
-      const current = offset + 1 === group.words.length || group.words[offset + 1].start > clock;
-      c.save();
-      c.globalAlpha *= Math.min(1, age / 0.3) * strength;
-      const wide = widths[offset] / 2 * (0.9 + 0.1 * arrive) * (current ? 1.06 + 0.03 * beat : 0.94);
-      for (let ring = 0; age < 1.6 && ring < 2; ring += 1) {
-        const spread = age - ring * 0.3;
-        if (spread <= 0) continue;
-        const r = wide * (1 + spread * 0.5);
-        c.strokeStyle = paint(PAPER, Math.max(0, 0.6 - spread * 0.4));
-        c.lineWidth = 1.5;
-        c.beginPath();
-        c.ellipse(centre, y, r, r * 0.4, 0, 0, Math.PI * 2);
-        c.stroke();
+    const padWidth = word => Math.max(unit * 12, c.measureText(word.text).width + unit * 5);
+    const rafts = line => {
+      let first = track.bubbles.slice(0, line).reduce((sum, b) => sum + b.words.length, 0);
+      const result = [];
+      let group = [], taken = 0;
+      for (const word of track.bubbles[line].words) {
+        const wide = padWidth(word) * 0.94;
+        if (group.length && (group.length === ABOARD || taken + wide > w * ROOM)) {
+          result.push({ words: group, first });
+          first += group.length;
+          group = [];
+          taken = 0;
+        }
+        group.push(word);
+        taken += wide;
       }
-      c.shadowColor = paint(INK, 0.45);
-      c.shadowBlur = unit * 1.4;
-      c.shadowOffsetY = unit;
-      const slope = Math.atan2(middle(centre + 8) - middle(centre - 8), 16);
-      leaf(c, centre, y, wide, Math.min(0.62, size * 1.15 / wide), slope * 0.6 + Math.sin(time * 0.4 + index) * 0.04,
-           current ? paint(DEEP) : paint(DEEP, 0.82), 15, index);
-      c.shadowColor = paint(INK, 0.9);
-      c.shadowBlur = 4;
-      c.shadowOffsetY = 1;
-      if (!current) c.globalAlpha *= 0.85;
-      c.font = `600 ${size}px ${font}`;
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillStyle = paint(CREAM);
-      c.fillText(word.text, centre, y + (1 - arrive) * unit * 1.2);
-      c.restore();
-      return { x: centre, y };
-    });
-  };
-  const since = clock - raft.words[0].start;
-  if (before && since < LEAVING) {
-    const p = Math.max(0, since / LEAVING);
-    float(before, (1 - p) ** 2, w * 0.1 * p);
-  }
-  const spots = float(raft, clamp(since / LEAVING), 0);
+      if (group.length) result.push({ words: group, first });
+      return result;
+    };
+    let line = track.bubbles.length - 1;
+    while (line >= 0 && track.bubbles[line].words[0].start > clock) line -= 1;
+    if (line < 0) return;
+    const here = rafts(line);
+    let place = here.length - 1;
+    while (place >= 0 && here[place].words[0].start > clock) place -= 1;
+    if (place < 0) return;
+    const raft = here[place];
+    const before = place > 0 ? here[place - 1] : line > 0 ? rafts(line - 1).at(-1) : null;
 
-  // The frog passes over words that come faster than it can jump.
-  const hops = [];
-  raft.words.forEach((word, offset) => {
-    if (word.start > clock || (hops.length && word.start - hops.at(-1).at < HOP_EVERY)) return;
-    hops.push({ word: offset, at: word.start });
-  });
-  const hop = hops.at(-1);
-  if (hop) {
-    const perch = p => ({ x: p.x + unit * 2, y: p.y - unit * 5.4 });
-    const to = perch(spots[hop.word]);
-    const from = hops.length > 1 ? perch(spots[hops.at(-2).word]) : { x: to.x - unit * 9, y: to.y };
-    const p = clamp((clock - hop.at) / 0.55), eased = p * p * (3 - 2 * p);
-    frog(c, from.x + (to.x - from.x) * eased, from.y + (to.y - from.y) * eased - Math.sin(eased * Math.PI) * unit * 6,
-         unit * 2.5, Math.sin(eased * Math.PI));
-  }
+    const float = (group, strength, carried) => {
+      c.font = `600 ${size}px ${font}`;
+      const widths = group.words.map(padWidth);
+      const total = widths.reduce((sum, v) => sum + v * 0.94, 0);
+      const drift = Math.min(unit * 7, Math.max(0, clock - group.words[0].start) * unit * 0.6);
+      let x = w * 0.5 - total / 2 - drift - carried;
+      return group.words.map((word, offset) => {
+        const index = group.first + offset, centre = x + widths[offset] * 0.47;
+        x += widths[offset] * 0.94;
+        const y = middle(centre) + Math.sin(time * 0.9 + index * 1.7) * unit * 0.6 + (offset % 2 === 0 ? -1 : 1) * unit * 3.2;
+        const age = clock - word.start;
+        if (age < 0 || strength <= 0) return { x: centre, y };
+        const arrive = 1 - (1 - Math.min(1, age / 0.6)) ** 3;
+        const current = offset + 1 === group.words.length || group.words[offset + 1].start > clock;
+        c.save();
+        c.globalAlpha *= Math.min(1, age / 0.3) * strength;
+        const wide = widths[offset] / 2 * (0.9 + 0.1 * arrive) * (current ? 1.06 + 0.03 * beat : 0.94);
+        for (let ring = 0; age < 1.6 && ring < 2; ring += 1) {
+          const spread = age - ring * 0.3;
+          if (spread <= 0) continue;
+          const r = wide * (1 + spread * 0.5);
+          c.strokeStyle = paint(PAPER, Math.max(0, 0.6 - spread * 0.4));
+          c.lineWidth = 1.5;
+          c.beginPath();
+          c.ellipse(centre, y, r, r * 0.4, 0, 0, Math.PI * 2);
+          c.stroke();
+        }
+        c.shadowColor = paint(INK, 0.45);
+        c.shadowBlur = unit * 1.4;
+        c.shadowOffsetY = unit;
+        const slope = Math.atan2(middle(centre + 8) - middle(centre - 8), 16);
+        leaf(c, centre, y, wide, Math.min(0.62, size * 1.15 / wide), slope * 0.6 + Math.sin(time * 0.4 + index) * 0.04,
+             current ? paint(DEEP) : paint(DEEP, 0.82), 15, index);
+        c.shadowColor = paint(INK, 0.9);
+        c.shadowBlur = 4;
+        c.shadowOffsetY = 1;
+        if (!current) c.globalAlpha *= 0.85;
+        c.font = `600 ${size}px ${font}`;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillStyle = paint(CREAM);
+        c.fillText(word.text, centre, y + (1 - arrive) * unit * 1.2);
+        c.restore();
+        return { x: centre, y };
+      });
+    };
+    const since = clock - raft.words[0].start;
+    if (before && since < LEAVING) {
+      const p = Math.max(0, since / LEAVING);
+      float(before, (1 - p) ** 2, w * 0.1 * p);
+    }
+    const spots = float(raft, clamp(since / LEAVING), 0);
+
+    // The frog passes over words that come faster than it can jump.
+    const hops = [];
+    raft.words.forEach((word, offset) => {
+      if (word.start > clock || (hops.length && word.start - hops.at(-1).at < HOP_EVERY)) return;
+      hops.push({ word: offset, at: word.start });
+    });
+    const hop = hops.at(-1);
+    if (hop) {
+      const perch = p => ({ x: p.x + unit * 2, y: p.y - unit * 5.4 });
+      const to = perch(spots[hop.word]);
+      const from = hops.length > 1 ? perch(spots[hops.at(-2).word]) : { x: to.x - unit * 9, y: to.y };
+      const p = clamp((clock - hop.at) / 0.55), eased = p * p * (3 - 2 * p);
+      frog(c, from.x + (to.x - from.x) * eased, from.y + (to.y - from.y) * eased - Math.sin(eased * Math.PI) * unit * 6,
+           unit * 2.5, Math.sin(eased * Math.PI));
+    }
+  };
+  words();
 
   // Great leaves leaning in from the corners.
   const sway = Math.sin(time * 0.35) * 0.035;

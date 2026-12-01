@@ -49,7 +49,7 @@ struct LiveStage: View {
         if model.isAsleep { return true }
         // The lyrics window can be seen whenever the displays are awake.
         guard overlay, windowTextSize == nil else { return false }
-        return onLockScreen ? resting : model.isTapping || model.isBrowsing || model.isLocked
+        return onLockScreen ? resting : model.isTapping || model.coversLyrics || model.isLocked
     }
 
     var body: some View {
@@ -59,13 +59,13 @@ struct LiveStage: View {
         }
         if overlay {
             // Nothing sits on the desktop while no music plays.
-            // Also out of the way while the user is tapping or using the Kopi window.
+            // Also out of the way while the user is tapping, or using the Kopi window on this display.
             let quiet = windowTextSize != nil ? false : onLockScreen ? !model.isPlaying
-                : model.isTapping || model.isBrowsing || (hideWhenQuiet && !model.isPlaying)
+                : model.isTapping || model.coversLyrics || (hideWhenQuiet && !model.isPlaying)
             stage
                 .opacity(quiet ? 0 : 1)
                 // Lingers on the way out when the music pauses; clears fast for the kopi window.
-                .animation(.easeOut(duration: quiet && !model.isBrowsing && !model.isTapping ? 0.9 : 0.35),
+                .animation(.easeOut(duration: quiet && !model.coversLyrics && !model.isTapping ? 0.9 : 0.35),
                            value: quiet)
         } else if model.theme == .messages {
             stage
@@ -152,7 +152,7 @@ struct LiveEdgeLight: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 20,
-                                paused: !model.isPlaying || model.isBrowsing || model.isTapping
+                                paused: !model.isPlaying || model.coversLyrics || model.isTapping
                                     || model.isLocked || model.isAsleep)) { context in
             let time = model.position(at: context.date)
             let line = model.words.index(at: time).map { model.words.stars[$0].word.start }
@@ -163,14 +163,14 @@ struct LiveEdgeLight: View {
                 .opacity(quietFade(at: time))
         }
         // Nothing glows while music is paused or absent.
-        .opacity(model.isPlaying && !model.isBrowsing && !model.isTapping ? 1 : 0)
+        .opacity(model.isPlaying && !model.coversLyrics && !model.isTapping ? 1 : 0)
         .animation(.easeInOut(duration: 0.6), value: model.isPlaying)
         .ignoresSafeArea()
     }
 
-    /// The light leaves with the lyrics through a long blank pause.
+    /// With Messages, the light leaves with the bubbles through a long blank pause.
     private func quietFade(at time: Double) -> Double {
-        if case .ready(let timeline) = model.phase { return timeline.presence(at: time) }
+        if model.theme == .messages, case .ready(let timeline) = model.phase { return timeline.presence(at: time) }
         return 1
     }
 }

@@ -18,6 +18,8 @@ import { PLAYERS, SAYS, stateOf, advice, report, playerPicture } from './core/pl
 const app = window.__TAURI__;
 const $ = id => document.getElementById(id);
 const invoke = (name, args) => (app ? app.core.invoke(name, args) : Promise.resolve(null));
+/** True while this window is in front on the display that shows the lyrics. */
+let covering = false;
 let settings = read();
 const demo = practice();
 const beat = beats();
@@ -185,7 +187,7 @@ function showChoice() {
 }
 
 function showAside() {
-  $('aside').hidden = !(settings.shown && music?.state.playing && music.state.lyrics);
+  $('aside').hidden = !(covering && settings.shown && music?.state.playing && music.state.lyrics);
 }
 
 let shownCover;
@@ -642,6 +644,13 @@ app?.event.listen('settings', () => {
   if (JSON.stringify(settings) === before) return;
   showChoice();
   if (open && open !== 'song') showPanel(open);
+});
+
+// The lyrics only wait while this window is in front on their display.
+app?.event.listen('covering', ({ payload }) => {
+  if (covering === (payload === true)) return;
+  covering = payload === true;
+  showAside();
 });
 
 // The desktop window listens for the music's beat and says when one lands.

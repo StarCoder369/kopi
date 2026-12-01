@@ -34,15 +34,12 @@ const FILLS = new Set(['river', 'cut', 'walk']);
 export function drawStage(context, { lyrics, time, width, height, hue, settings, onDesktop, clear = [0, 0], card,
                                      heard = null, tempo = null }) {
   const style = chosenStyle(settings, lyrics);
-  const here = presence(lyrics, time + LEAD);
-  // Messages clears itself in pauses, and has a song card and typing dots to show before a line.
-  const alpha = style.id === 'messages' ? 1 : here;
-  if (alpha <= 0) return;
+  // A style stays for the whole song. Messages clears itself in pauses, and its edge light leaves with it.
+  const here = style.id === 'messages' ? presence(lyrics, time + LEAD) : 1;
   const color = settings.matchSong ? hue : settings.accentHue;
   const punch = reduced?.matches ? 0 : lyrics.punch;
   useFont(settings.font);
   context.save();
-  context.globalAlpha = clamp(alpha);
   if (onDesktop && settings.darkStage && style.dark) {
     context.fillStyle = 'rgba(0, 0, 0, .84)';
     context.fillRect(0, 0, width, height);
@@ -69,7 +66,6 @@ export function drawStage(context, { lyrics, time, width, height, hue, settings,
                   effects: settings.wordEffects && !reduced?.matches, options: { ...settings, beat } });
   context.restore();
   if (onDesktop && settings.edgeLight && here > 0) {
-    // The edge light leaves through a pause even when the style stays.
     context.globalAlpha = clamp(here);
     edgeLight(context, { lyrics, time, width, height, hue: color, punch });
   }

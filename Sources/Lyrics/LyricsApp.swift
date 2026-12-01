@@ -135,10 +135,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // The lyrics step aside while this window is being used. Its level is never changed:
     // doing so while Mission Control was bringing it forward dropped it behind other windows.
     func windowDidBecomeKey(_ notification: Notification) {
-        if notification.object as? NSWindow === controls { model.isBrowsing = true }
+        if notification.object as? NSWindow === controls { browsing(true) }
     }
     func windowDidResignKey(_ notification: Notification) {
-        if notification.object as? NSWindow === controls { model.isBrowsing = false }
+        if notification.object as? NSWindow === controls { browsing(false) }
+    }
+    func windowDidChangeScreen(_ notification: Notification) {
+        if notification.object as? NSWindow === controls { placeBrowsing() }
+    }
+
+    private func browsing(_ on: Bool) {
+        model.isBrowsing = on
+        placeBrowsing()
+    }
+
+    /// The lyrics only make way for a window on their own display.
+    private func placeBrowsing() {
+        func id(_ screen: NSScreen?) -> NSNumber? {
+            screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+        }
+        let covers = model.isBrowsing && id(controls?.screen) == id(surfaces.screen)
+        if model.coversLyrics != covers { model.coversLyrics = covers }
     }
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
@@ -154,10 +171,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             tapping = nil
             return
         }
-        model.isBrowsing = false
         model.windowUnseen = false
         controls?.contentViewController = nil
         controls = nil
+        browsing(false)
     }
 
     static func openAutomationSettings() {
@@ -177,6 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         UserDefaults.standard.set(false, forKey: "hidden")
         // A Dock icon, so the settings are always easy to reach.
         NSApp.setActivationPolicy(.regular)
+        surfaces.moved = { [weak self] in self?.placeBrowsing() }
         surfaces.refresh()
         lockScreen = LockScreen(model: model)
         updater.isLocked = { [weak self] in self?.lockScreen?.isLocked == true }

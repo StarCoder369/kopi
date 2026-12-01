@@ -52,6 +52,14 @@ final class Surfaces {
     var mode: DisplayMode { DisplayMode(rawValue: defaults.string(forKey: "mode") ?? "") ?? .overlay }
     var side: OverlaySide { OverlaySide(rawValue: defaults.string(forKey: "layout") ?? "") ?? .playful }
     var isHidden: Bool { defaults.bool(forKey: "hidden") }
+    /// The display chosen for the lyrics and edge light.
+    var screen: NSScreen? {
+        let wanted = defaults.string(forKey: "screen") ?? ""
+        // "Main display" is the first screen. NSScreen.main follows the key window instead.
+        return NSScreen.screens.first(where: { $0.localizedName == wanted }) ?? NSScreen.screens.first
+    }
+    /// Called when the lyrics may have moved to another display.
+    var moved: () -> Void = {}
 
     init(model: AppModel) {
         self.model = model
@@ -60,6 +68,7 @@ final class Surfaces {
                 MainActor.assumeIsolated {
                     self?.refreshWallpaper()
                     self?.placeOverlay()
+                    self?.moved()
                 }
             }
         // Themes that fill the screen need a wider overlay than the message column.
@@ -75,6 +84,7 @@ final class Surfaces {
         // The edge light and wallpaper have their own switches, so they work with lyrics hidden too.
         refreshLight()
         refreshWallpaper()
+        moved()
         guard !isHidden else { return }
         if mode == .overlay { showOverlay() } else { showWindow() }
     }
@@ -132,10 +142,7 @@ final class Surfaces {
 
     /// Messages use a full-height column; other themes use the whole screen.
     private func placeOverlay() {
-        let wanted = defaults.string(forKey: "screen") ?? ""
-        // "Main display" is the first screen. NSScreen.main follows the key window instead.
-        guard let screen = NSScreen.screens.first(where: { $0.localizedName == wanted }) ?? NSScreen.screens.first
-        else { return }
+        guard let screen else { return }
         light?.setFrame(screen.frame, display: true)
         guard let overlay else { return }
         let area = screen.visibleFrame
